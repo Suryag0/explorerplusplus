@@ -885,6 +885,24 @@ void ShellBrowserImpl::OnListViewItemChanged(const NMLISTVIEW *changeData)
 		return;
 	}
 
+	// Custom: the selection color also covers the empty area right of the last column, so the
+	// whole row has to be repainted when its selection changes (otherwise an old bar stays).
+	RECT changedRowRect;
+
+	if (changeData->iItem >= 0
+		&& ListView_GetItemRect(m_listView, changeData->iItem, &changedRowRect, LVIR_BOUNDS))
+	{
+		RECT clientRect;
+		GetClientRect(m_listView, &clientRect);
+		changedRowRect.left = 0;
+		changedRowRect.right = clientRect.right;
+		InvalidateRect(m_listView, &changedRowRect, FALSE);
+	}
+	else
+	{
+		InvalidateRect(m_listView, nullptr, FALSE);
+	}
+
 	if (m_config->checkBoxSelection.get())
 	{
 		if (!previouslySelected && currentlySelected)
