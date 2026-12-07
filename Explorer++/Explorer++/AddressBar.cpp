@@ -18,6 +18,8 @@
 #include "../Helper/Helper.h"
 #include "../Helper/ShellHelper.h"
 #include <glog/logging.h>
+#include <wil/common.h>
+#include <filesystem>
 
 AddressBar::AddressBar(AddressBarView *view, BrowserWindow *browser, TabEvents *tabEvents,
 	ShellBrowserEvents *shellBrowserEvents, NavigationEvents *navigationEvents,
@@ -107,7 +109,21 @@ void AddressBar::OnEnterPressed()
 	// the text won't be reverted. That gives the user the chance to update the text and try again.
 	m_view->RevertText();
 
-	m_browser->OpenItem(*absolutePath,
+	// Custom: a path to a file opens the folder that contains the file (the file isn't opened).
+	std::wstring pathToOpen = *absolutePath;
+	DWORD attributes = GetFileAttributesW(pathToOpen.c_str());
+
+	if (attributes != INVALID_FILE_ATTRIBUTES && WI_IsFlagClear(attributes, FILE_ATTRIBUTE_DIRECTORY))
+	{
+		std::filesystem::path parentPath = std::filesystem::path(pathToOpen).parent_path();
+
+		if (!parentPath.empty())
+		{
+			pathToOpen = parentPath.wstring();
+		}
+	}
+
+	m_browser->OpenItem(pathToOpen,
 		DetermineOpenDisposition(false, IsKeyDown(VK_CONTROL), IsKeyDown(VK_SHIFT)));
 	m_browser->FocusActiveTab();
 }

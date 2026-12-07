@@ -133,7 +133,7 @@ private:
 
 	std::optional<std::vector<SearchResult>> RunSearch(const std::wstring &query, DWORD maxResults)
 	{
-		if (!IsLoaded() || !m_getFullPath || !m_isFolder)
+		if (!IsLoaded())
 		{
 			return std::nullopt;
 		}
@@ -162,16 +162,31 @@ private:
 		DWORD numResults = m_getNumResults();
 		results.reserve(numResults);
 
+		const wchar_t separator = static_cast<wchar_t>(92);
+
 		for (DWORD i = 0; i < numResults; i++)
 		{
-			wchar_t buffer[MAX_PATH * 2] = {};
+			// The full path is built from the path and the file name (the same way as for the
+			// folder size lookup, which is known to work).
+			LPCWSTR resultPath = m_getPath(i);
+			LPCWSTR resultName = m_getFileName(i);
 
-			if (m_getFullPath(i, buffer, static_cast<DWORD>(std::size(buffer))) == 0)
+			if (!resultPath || !resultName)
 			{
 				continue;
 			}
 
-			results.push_back({ buffer, m_isFolder(i) != FALSE });
+			std::wstring fullPath = resultPath;
+
+			if (!fullPath.empty() && fullPath.back() != separator)
+			{
+				fullPath += separator;
+			}
+
+			fullPath += resultName;
+
+			bool isFolder = m_isFolder ? (m_isFolder(i) != FALSE) : false;
+			results.push_back({ fullPath, isFolder });
 		}
 
 		return results;
