@@ -918,7 +918,42 @@ void Search::StartSearching()
 
 		auto everythingResults = EverythingClient::Search(query, 20000);
 
-		if (everythingResults)
+		// If the path-limited query finds nothing, search for just the words and keep the results
+		// that are inside the folder (this also covers any differences in the query syntax).
+		if (everythingResults && everythingResults->empty() && lstrlen(m_szSearchPattern) != 0)
+		{
+			auto allResults = EverythingClient::Search(m_szSearchPattern, 100000);
+
+			if (allResults)
+			{
+				const wchar_t separator = static_cast<wchar_t>(92);
+				std::wstring prefix = directory;
+
+				if (prefix.back() != separator)
+				{
+					prefix += separator;
+				}
+
+				for (auto &result : *allResults)
+				{
+					if (_wcsnicmp(result.path.c_str(), prefix.c_str(), prefix.size()) != 0)
+					{
+						continue;
+					}
+
+					if (!m_bSearchSubFolders
+						&& result.path.find(separator, prefix.size()) != std::wstring::npos)
+					{
+						continue;
+					}
+
+					everythingResults->push_back(std::move(result));
+				}
+			}
+		}
+
+		// Nothing found: fall through to the normal search below (just to be sure).
+		if (everythingResults && !everythingResults->empty())
 		{
 			SendMessage(m_hDlg, NSearchDialog::WM_APP_SEARCHCHANGEDDIRECTORY,
 				reinterpret_cast<WPARAM>(m_szBaseDirectory), 0);
@@ -972,6 +1007,7 @@ void Search::StartSearching()
 	{
 		std::wstring wrapped = std::wstring(L"*") + m_szSearchPattern + L"*";
 		StringCchCopy(m_szSearchPattern, std::size(m_szSearchPattern), wrapped.c_str());
+		m_bCaseInsensitive = TRUE;
 	}
 
 	SearchDirectory(m_szBaseDirectory);

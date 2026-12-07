@@ -98,7 +98,7 @@ inline std::wstring FormatAgo(const FILETIME &fileTime)
 
 	if (days < 360)
 	{
-		return std::to_wstring(days / 30) + L"mo";
+		return std::to_wstring(days / 30) + L"m";
 	}
 
 	return std::to_wstring(std::max<ULONGLONG>(1, days / 365)) + L"y";
