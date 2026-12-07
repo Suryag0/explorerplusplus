@@ -1,0 +1,7 @@
+# MinimalWhite_OC_theme - colors taken from the OneCommander theme 'MinimalWhite'. Format: name=R,G,B
+# You can edit the numbers. background = file list, selection = selected row.
+background=255,255,255
+text=0,0,0
+selection=33,76,139
+selectiontext=255,255,255
+dimtext=64,80,96

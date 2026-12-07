@@ -15,6 +15,7 @@
 #include "Bookmarks/BookmarkItem.h"
 #include "Bookmarks/BookmarkTree.h"
 #include "NavigationHelper.h"
+#include "OcTheme.h"
 #include "ShellBrowser/ShellBrowser.h"
 #include <boost/signals2.hpp>
 #include <commctrl.h>
@@ -62,6 +63,7 @@ private:
 		ListView_InsertColumn(m_list, 0, &column);
 
 		appServices->GetWindowThemeManager()->ApplyThemeToWindowAndChildren(m_list);
+		OcTheme::ApplyToListView(m_list);
 
 		SetWindowSubclass(m_list, SubclassProc, 1, reinterpret_cast<DWORD_PTR>(this));
 

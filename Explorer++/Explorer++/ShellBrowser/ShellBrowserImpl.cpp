@@ -15,6 +15,7 @@
 #include "DialogHelper.h"
 #include "DirectoryOperationsHelper.h"
 #include "EverythingClient.h"
+#include "OcTheme.h"
 #include "FeatureList.h"
 #include "FileOperations.h"
 #include "FileProgressSink.h"
@@ -222,6 +223,7 @@ void ShellBrowserImpl::InitializeListView()
 		std::bind_front(&ShellBrowserImpl::OnOneClickActivateHoverTimeUpdated, this)));
 
 	m_appServices->GetWindowThemeManager()->ApplyThemeToWindowAndChildren(m_listView);
+	OcTheme::ApplyToListView(m_listView);
 
 	m_windowSubclasses.push_back(std::make_unique<WindowSubclass>(m_listView,
 		std::bind_front(&ShellBrowserImpl::ListViewProc, this)));

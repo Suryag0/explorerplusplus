@@ -181,6 +181,9 @@ void App::LoadSettings(std::vector<WindowStorageData> &windows)
 		appStorage->LoadConfig(m_config);
 	}
 
+	// Custom: no gridlines (the thin lines between the columns), whatever an older config says.
+	m_config.globalFolderSettings.showGridlines = false;
+
 	OnConfigLoaded();
 
 	if (!appStorage)

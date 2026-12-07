@@ -1,0 +1,7 @@
+# Nord_OC_theme - colors taken from the OneCommander theme 'Nord'. Format: name=R,G,B
+# You can edit the numbers. background = file list, selection = selected row.
+background=59,66,82
+text=218,222,232
+selection=171,191,143
+selectiontext=0,0,0
+dimtext=136,192,208

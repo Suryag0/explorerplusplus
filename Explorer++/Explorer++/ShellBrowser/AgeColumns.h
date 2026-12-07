@@ -8,6 +8,7 @@
 #pragma once
 
 #include "../../Helper/ProcessHelper.h"
+#include "../OcTheme.h"
 #include <windows.h>
 #include <commctrl.h>
 #include <algorithm>
@@ -289,6 +290,19 @@ inline const Settings &GetSettings()
 	return settings;
 }
 
+// The selected row colors: from the active OneCommander theme, else from agecolors.txt.
+inline COLORREF SelectionColor()
+{
+	auto theme = OcTheme::Active();
+	return theme ? theme->selection : GetSettings().selection;
+}
+
+inline COLORREF SelectionTextColor()
+{
+	auto theme = OcTheme::Active();
+	return theme ? theme->selectionText : GetSettings().selectionText;
+}
+
 inline COLORREF GetColor(const FILETIME &fileTime)
 {
 	return GetSettings().colors[GetBucket(fileTime)];
@@ -312,9 +326,9 @@ inline RECT PaintCellBackground(HWND list, NMLVCUSTOMDRAW *customDraw)
 
 	COLORREF background = ListView_GetBkColor(list);
 
-	if (customDraw->nmcd.uItemState & CDIS_SELECTED)
+	if (ListView_GetItemState(list, item, LVIS_SELECTED) & LVIS_SELECTED)
 	{
-		background = GetSettings().selection;
+		background = SelectionColor();
 	}
 
 	HBRUSH brush = CreateSolidBrush(background);

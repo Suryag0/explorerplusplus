@@ -1,0 +1,7 @@
+# DarkMica_OC_theme - colors taken from the OneCommander theme 'DarkMica'. Format: name=R,G,B
+# You can edit the numbers. background = file list, selection = selected row.
+background=45,43,46
+text=255,255,255
+selection=15,146,254
+selectiontext=255,255,255
+dimtext=202,202,202

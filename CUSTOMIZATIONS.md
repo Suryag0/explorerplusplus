@@ -51,3 +51,9 @@ Har custom feature: kya kiya, kaunsi files badli/judi, aur kyun.
 - Copy path (`copy_file_paths`): kuch selected nahi to current folder ka path (`ShellBrowserImpl.cpp`).
 - Settings registry se kabhi load nahi hoti (`App.cpp` `LoadSettings`).
 - Bookmark cards: empty card ka hint row, right-click menu (add current folder / remove / new card) (`BookmarkCards.h`).
+
+### Round 3
+- Selection/rules: pehla item select (folder khulne par), filter me selection ka rule (`Filtering.cpp`, `BrowsingHandler.cpp`), gehra selection rang (`ListView.cpp` custom draw, `agecolors.txt`).
+- Ago format: d / mo / y (`AgeColumns.h`).
+- OneCommander themes: nayi file `OcTheme.h`, theme files `Themes/*_OC_theme.txt` (build me exe ke saath `themes` folder me), Tools > Themes... (`ToolsMenu.cpp`), `theme.txt`.
+- Gridlines hamesha band (`App.cpp`).

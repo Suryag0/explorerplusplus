@@ -1754,9 +1754,10 @@ LRESULT ShellBrowserImpl::OnListViewCustomDraw(NMLVCUSTOMDRAW *listViewCustomDra
 	{
 		// Custom: a strong selection color (settings file: "selection" / "selectiontext").
 		if (m_folderSettings.viewMode == ViewMode::Details
-			&& (listViewCustomDraw->nmcd.uItemState & CDIS_SELECTED))
+			&& (ListView_GetItemState(m_listView, static_cast<int>(listViewCustomDraw->nmcd.dwItemSpec),
+					LVIS_SELECTED)
+				& LVIS_SELECTED))
 		{
-			const auto &colors = AgeColumns::GetSettings();
 
 			RECT rowRect;
 			RECT clientRect;
@@ -1765,13 +1766,13 @@ LRESULT ShellBrowserImpl::OnListViewCustomDraw(NMLVCUSTOMDRAW *listViewCustomDra
 			GetClientRect(m_listView, &clientRect);
 			rowRect.right = clientRect.right;
 
-			HBRUSH brush = CreateSolidBrush(colors.selection);
+			HBRUSH brush = CreateSolidBrush(AgeColumns::SelectionColor());
 			FillRect(listViewCustomDraw->nmcd.hdc, &rowRect, brush);
 			DeleteObject(brush);
 
-			listViewCustomDraw->nmcd.uItemState &= ~(CDIS_SELECTED | CDIS_FOCUS);
-			listViewCustomDraw->clrText = colors.selectionText;
-			listViewCustomDraw->clrTextBk = colors.selection;
+			listViewCustomDraw->nmcd.uItemState &= ~(CDIS_SELECTED | CDIS_FOCUS | CDIS_HOT);
+			listViewCustomDraw->clrText = AgeColumns::SelectionTextColor();
+			listViewCustomDraw->clrTextBk = AgeColumns::SelectionColor();
 			return CDRF_NEWFONT | CDRF_NOTIFYSUBITEMDRAW;
 		}
 
@@ -1866,12 +1867,13 @@ LRESULT ShellBrowserImpl::OnListViewCustomDraw(NMLVCUSTOMDRAW *listViewCustomDra
 		}
 
 		// Selected row (other columns): the row was already painted in the selection color.
-		if (listViewCustomDraw->nmcd.uItemState & CDIS_SELECTED)
+		if (ListView_GetItemState(m_listView, static_cast<int>(listViewCustomDraw->nmcd.dwItemSpec),
+				LVIS_SELECTED)
+			& LVIS_SELECTED)
 		{
-			const auto &colors = AgeColumns::GetSettings();
-			listViewCustomDraw->nmcd.uItemState &= ~(CDIS_SELECTED | CDIS_FOCUS);
-			listViewCustomDraw->clrText = colors.selectionText;
-			listViewCustomDraw->clrTextBk = colors.selection;
+			listViewCustomDraw->nmcd.uItemState &= ~(CDIS_SELECTED | CDIS_FOCUS | CDIS_HOT);
+			listViewCustomDraw->clrText = AgeColumns::SelectionTextColor();
+			listViewCustomDraw->clrTextBk = AgeColumns::SelectionColor();
 			return CDRF_NEWFONT;
 		}
 	}
