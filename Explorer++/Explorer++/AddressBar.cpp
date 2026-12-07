@@ -8,9 +8,11 @@
 #include "IconFetcher.h"
 #include "NavigationHelper.h"
 #include "RuntimeHelper.h"
+#include "ShellBrowser/NavigateParams.h"
 #include "ShellBrowser/NavigationEvents.h"
 #include "ShellBrowser/ShellBrowser.h"
 #include "ShellBrowser/ShellBrowserEvents.h"
+#include "ShellBrowser/ShellNavigationController.h"
 #include "Tab.h"
 #include "TabEvents.h"
 #include "TestHelper.h"
@@ -109,8 +111,10 @@ void AddressBar::OnEnterPressed()
 	// the text won't be reverted. That gives the user the chance to update the text and try again.
 	m_view->RevertText();
 
-	// Custom: a path to a file opens the folder that contains the file (the file isn't opened).
+	// Custom: a path to a file opens the folder that contains the file. The file isn't opened; it is
+	// selected in the folder (if the folder opens in the current tab).
 	std::wstring pathToOpen = *absolutePath;
+	std::wstring fileToSelect;
 	DWORD attributes = GetFileAttributesW(pathToOpen.c_str());
 
 	if (attributes != INVALID_FILE_ATTRIBUTES && WI_IsFlagClear(attributes, FILE_ATTRIBUTE_DIRECTORY))
@@ -119,12 +123,36 @@ void AddressBar::OnEnterPressed()
 
 		if (!parentPath.empty())
 		{
+			fileToSelect = pathToOpen;
 			pathToOpen = parentPath.wstring();
 		}
 	}
 
-	m_browser->OpenItem(pathToOpen,
-		DetermineOpenDisposition(false, IsKeyDown(VK_CONTROL), IsKeyDown(VK_SHIFT)));
+	auto disposition = DetermineOpenDisposition(false, IsKeyDown(VK_CONTROL), IsKeyDown(VK_SHIFT));
+	bool navigated = false;
+
+	if (!fileToSelect.empty() && disposition == OpenFolderDisposition::CurrentTab)
+	{
+		PidlAbsolute folderPidl;
+		PidlAbsolute filePidl;
+
+		if (SUCCEEDED(SHParseDisplayName(pathToOpen.c_str(), nullptr, PidlOutParam(folderPidl), 0,
+				nullptr))
+			&& SUCCEEDED(SHParseDisplayName(fileToSelect.c_str(), nullptr, PidlOutParam(filePidl),
+				0, nullptr)))
+		{
+			auto navigateParams = NavigateParams::Normal(folderPidl.Raw());
+			navigateParams.itemsToSelect = { filePidl };
+			m_browser->GetActiveShellBrowser()->GetNavigationController()->Navigate(navigateParams);
+			navigated = true;
+		}
+	}
+
+	if (!navigated)
+	{
+		m_browser->OpenItem(pathToOpen, disposition);
+	}
+
 	m_browser->FocusActiveTab();
 }
 

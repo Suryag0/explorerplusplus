@@ -914,15 +914,29 @@ void Search::StartSearching()
 			query = L"parent:\"" + directory + L"\" ";
 		}
 
-		query += m_szSearchPattern;
+		// The dialog wraps a plain pattern as "*text*". Everything wants plain words ("text") for
+		// that kind of search, so the outer stars are removed.
+		std::wstring everythingPattern = m_szSearchPattern;
+
+		while (!everythingPattern.empty() && everythingPattern.front() == L'*')
+		{
+			everythingPattern.erase(everythingPattern.begin());
+		}
+
+		while (!everythingPattern.empty() && everythingPattern.back() == L'*')
+		{
+			everythingPattern.pop_back();
+		}
+
+		query += everythingPattern;
 
 		auto everythingResults = EverythingClient::Search(query, 20000);
 
 		// If the path-limited query finds nothing, search for just the words and keep the results
 		// that are inside the folder (this also covers any differences in the query syntax).
-		if (everythingResults && everythingResults->empty() && lstrlen(m_szSearchPattern) != 0)
+		if (everythingResults && everythingResults->empty() && !everythingPattern.empty())
 		{
-			auto allResults = EverythingClient::Search(m_szSearchPattern, 100000);
+			auto allResults = EverythingClient::Search(everythingPattern, 100000);
 
 			if (allResults)
 			{
