@@ -163,6 +163,8 @@ public:
 	uint64_t GetSelectionSize() const;
 	// Custom: total size of the selected folders (from Everything). Empty if Everything can't say.
 	std::optional<uint64_t> GetSelectedFoldersSize() const;
+	// Custom: parsing paths of the selected items.
+	std::vector<std::wstring> GetSelectedItemPaths() const;
 	bool InVirtualFolder() const;
 	HRESULT CopyItemsToClipboard(const std::vector<PidlAbsolute> &items, ClipboardAction action);
 	void StartRenamingItems(const std::vector<PidlAbsolute> &items);

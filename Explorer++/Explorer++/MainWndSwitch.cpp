@@ -4,6 +4,7 @@
 
 #include "stdafx.h"
 #include "Explorer++.h"
+#include "NewFolderDialog.h"
 #include "AddressBar.h"
 #include "AddressBarView.h"
 #include "AppServices.h"
@@ -73,6 +74,11 @@ LRESULT Explorerplusplus::HandleMenuOrToolbarButtonOrAccelerator(UINT id, UINT n
 	{
 	case IDM_FILE_NEWTAB:
 		OnNewTab();
+		break;
+
+	// Custom: Ctrl+Shift+N (new folder dialog).
+	case IDM_CUSTOM_NEWFOLDER_DIALOG:
+		NewFolderDialog::Run(m_hwnd, GetActiveShellBrowserImpl());
 		break;
 
 	case IDM_FILE_CLOSETAB:

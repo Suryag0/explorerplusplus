@@ -4,6 +4,7 @@
 
 #include "stdafx.h"
 #include "DefaultAccelerators.h"
+#include "CustomCommandIds.h"
 #include "AcceleratorHelper.h"
 #include "AcceleratorManager.h"
 #include "MainResource.h"
@@ -49,7 +50,8 @@ constexpr ACCEL g_defaultAccelerators[] = {
 	{ FVIRTKEY | FCONTROL | FSHIFT, 'C', IDM_EDIT_COPYTOFOLDER },
 	{ FVIRTKEY | FCONTROL | FSHIFT, 'M', IDM_EDIT_MOVETOFOLDER },
 	{ FVIRTKEY | FCONTROL | FSHIFT, 'V', IDM_EDIT_PASTESHORTCUT },
-	{ FVIRTKEY | FCONTROL | FSHIFT, 'N', IDM_EDIT_SELECTNONE },
+	// Custom: Ctrl+Shift+N = new folder dialog (was "select none").
+	{ FVIRTKEY | FCONTROL | FSHIFT, 'N', IDM_CUSTOM_NEWFOLDER_DIALOG },
 	{ FVIRTKEY | FCONTROL | FSHIFT, 'W', IDM_EDIT_WILDCARDDESELECT },
 	{ FVIRTKEY | FCONTROL | FSHIFT, 'S', IDM_EDIT_WILDCARDSELECTION },
 	{ FVIRTKEY | FCONTROL, 'W', IDM_FILE_CLOSETAB },

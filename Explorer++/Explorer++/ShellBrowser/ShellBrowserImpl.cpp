@@ -864,6 +864,19 @@ std::optional<uint64_t> ShellBrowserImpl::GetSelectedFoldersSize() const
 	return total;
 }
 
+// Custom: parsing paths (e.g. "C:\\folder\\file.txt") of the selected items.
+std::vector<std::wstring> ShellBrowserImpl::GetSelectedItemPaths() const
+{
+	std::vector<std::wstring> paths;
+
+	for (const auto &pidl : GetSelectedItemPidls())
+	{
+		paths.push_back(GetDisplayNameWithFallback(pidl.Raw(), SHGDN_FORPARSING));
+	}
+
+	return paths;
+}
+
 void ShellBrowserImpl::VerifySortMode()
 {
 	const std::vector<Column_t> *columns = nullptr;

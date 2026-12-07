@@ -1724,6 +1724,45 @@ LRESULT ShellBrowserImpl::OnListViewCustomDraw(NMLVCUSTOMDRAW *listViewCustomDra
 
 	// Custom: small "Filter: ..." label at the bottom right while a type-to-filter is active.
 	case CDDS_POSTPAINT:
+		// Custom: removes the thin vertical lines that Windows draws between the columns (in the
+		// rows and in the empty area below them). At the right edge of every column the pixels are
+		// replaced by a copy of the pixels just left of the edge, so every row (normal, selected,
+		// hot) simply continues in its own color.
+		if (m_folderSettings.viewMode == ViewMode::Details)
+		{
+			HDC hdc = listViewCustomDraw->nmcd.hdc;
+			HWND header = ListView_GetHeader(m_listView);
+			RECT clientRect;
+			GetClientRect(m_listView, &clientRect);
+
+			RECT headerWindowRect;
+			GetWindowRect(header, &headerWindowRect);
+			int top = headerWindowRect.bottom - headerWindowRect.top;
+			int height = clientRect.bottom - top;
+			int numColumns = Header_GetItemCount(header);
+
+			for (int column = 0; column < numColumns && height > 0; column++)
+			{
+				RECT itemRect;
+
+				if (!Header_GetItemRect(header, column, &itemRect))
+				{
+					continue;
+				}
+
+				POINT edge = { itemRect.right, 0 };
+				MapWindowPoints(header, m_listView, &edge, 1);
+
+				if (edge.x < 3 || edge.x > clientRect.right)
+				{
+					continue;
+				}
+
+				BitBlt(hdc, edge.x - 1, top, 1, height, hdc, edge.x - 2, top, SRCCOPY);
+				BitBlt(hdc, edge.x, top, 1, height, hdc, edge.x - 2, top, SRCCOPY);
+			}
+		}
+
 		if (!m_typeFilter.empty())
 		{
 			HDC hdc = listViewCustomDraw->nmcd.hdc;

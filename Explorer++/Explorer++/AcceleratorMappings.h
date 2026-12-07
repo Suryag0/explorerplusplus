@@ -4,6 +4,7 @@
 
 #pragma once
 
+#include "CustomCommandIds.h"
 #include "MainResource.h"
 #include <unordered_map>
 
@@ -29,6 +30,7 @@ const std::unordered_map<std::wstring, int> ACCELERATOR_MAPPINGS = {
 
 	// Main menu items.
 	{ L"new_tab", IDM_FILE_NEWTAB },
+	{ L"new_folder_with_dialog", IDM_CUSTOM_NEWFOLDER_DIALOG },
 	{ L"close_tab", IDM_FILE_CLOSETAB },
 	{ L"clone_window", IDM_FILE_CLONEWINDOW },
 	{ L"save_directory_listing", IDM_FILE_SAVEDIRECTORYLISTING },
