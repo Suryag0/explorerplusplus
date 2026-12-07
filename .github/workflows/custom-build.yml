@@ -1,0 +1,87 @@
+name: Custom Build
+
+# Surya's fork: sirf Release x64 build, artifact upload, aur tag (v*) par GitHub Release.
+# Upstream ki build.yml ko chheda nahi gaya (sync conflict se bachne ke liye).
+
+on:
+  push:
+    branches: [ "custom" ]
+    tags: [ "v*" ]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: Build Release / x64
+    runs-on: windows-2022
+
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          submodules: true
+          fetch-depth: 0
+
+      - name: Add MSBuild to PATH
+        uses: microsoft/setup-msbuild@30375c66a4eea26614e0d39710365f22f8b0af57 # v3
+        with:
+          msbuild-architecture: x64
+
+      - name: Cache vcpkg binary packages
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~\AppData\Local\vcpkg\archives
+          key: vcpkg-custom-Release-x64-${{ hashFiles('vcpkg.json', 'vcpkg-configuration.json') }}-${{ github.run_id }}
+          restore-keys: |
+            vcpkg-custom-Release-x64-${{ hashFiles('vcpkg.json', 'vcpkg-configuration.json') }}
+
+      - name: Bootstrap vcpkg
+        run: Explorer++/ThirdParty/vcpkg/bootstrap-vcpkg.bat
+
+      # Sirf main app project build hota hai (installer/tests/translations nahi).
+      - name: Build
+        run: |
+          msbuild `
+            Explorer++/Explorer++/Explorer++.vcxproj `
+            /p:Configuration=Release `
+            /p:Platform=x64 `
+            /v:minimal
+
+      - name: Package
+        run: |
+          New-Item -ItemType Directory -Force artifacts | Out-Null
+          7z a artifacts/explorerpp_custom_x64.zip `
+            "$PWD\Explorer++\Explorer++\x64\Release\Explorer++.exe" `
+            "$PWD\Documentation\User\History.txt" `
+            "$PWD\Documentation\User\License.txt" `
+            "$PWD\Documentation\User\Readme.txt"
+
+      - name: Upload artifact
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: Explorer++.custom.x64
+          path: artifacts
+          if-no-files-found: error
+          compression-level: 0
+
+  release:
+    name: GitHub Release
+    needs: build
+    if: startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+
+    steps:
+      - name: Download artifact
+        uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8.0.1
+        with:
+          name: Explorer++.custom.x64
+          path: artifacts
+
+      - name: Create release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release create "${{ github.ref_name }}" artifacts/explorerpp_custom_x64.zip --repo "${{ github.repository }}" --title "${{ github.ref_name }}" --generate-notes
