@@ -9,6 +9,8 @@
 #include "MainResource.h"
 #include "ShellBrowserEvents.h"
 #include "../Helper/Helper.h"
+#include <algorithm>
+#include <climits>
 #include "../Helper/ListViewHelper.h"
 
 std::wstring ShellBrowserImpl::GetFilterText() const
@@ -220,6 +222,9 @@ void ShellBrowserImpl::SetTypeFilter(const std::wstring &filter)
 		return;
 	}
 
+	// Custom selection rule: the items that are selected stay selected (if they are still shown).
+	auto previousSelection = GetSelectedItemPidls();
+
 	// All hidden items have to be restored first, without any filter being active (restoring an
 	// item checks the active filters, which would hide it again).
 	bool dialogFilterWasEnabled = m_folderSettings.filterEnabled;
@@ -233,7 +238,56 @@ void ShellBrowserImpl::SetTypeFilter(const std::wstring &filter)
 
 	UpdateFiltering();
 
+	RestoreSelectionAfterFilter(previousSelection);
+
 	InvalidateRect(m_listView, nullptr, TRUE);
+}
+
+// Custom selection rule for the type-to-filter: the previously selected items that are still shown
+// stay selected. If none of them is shown, the first item (if there is one) gets selected.
+void ShellBrowserImpl::RestoreSelectionAfterFilter(
+	const std::vector<PidlAbsolute> &previousSelection)
+{
+	ListViewHelper::SelectAllItems(m_listView, false);
+
+	int firstSelected = INT_MAX;
+
+	for (const auto &pidl : previousSelection)
+	{
+		auto index = GetItemIndexForPidl(pidl.Raw());
+
+		if (!index)
+		{
+			continue;
+		}
+
+		ListViewHelper::SelectItem(m_listView, *index, true);
+		firstSelected = std::min(firstSelected, *index);
+	}
+
+	if (firstSelected == INT_MAX && ListView_GetItemCount(m_listView) > 0)
+	{
+		firstSelected = 0;
+		ListViewHelper::SelectItem(m_listView, 0, true);
+	}
+
+	if (firstSelected != INT_MAX)
+	{
+		ListViewHelper::FocusItem(m_listView, firstSelected, true);
+		ListView_EnsureVisible(m_listView, firstSelected, FALSE);
+	}
+}
+
+// Custom selection rule: when a folder is opened, the first item is selected (if nothing else is).
+void ShellBrowserImpl::SelectFirstItemIfNothingSelected()
+{
+	if (ListView_GetSelectedCount(m_listView) > 0 || ListView_GetItemCount(m_listView) == 0)
+	{
+		return;
+	}
+
+	ListViewHelper::SelectItem(m_listView, 0, true);
+	ListViewHelper::FocusItem(m_listView, 0, true);
 }
 
 // Space separated words. Every word has to match:

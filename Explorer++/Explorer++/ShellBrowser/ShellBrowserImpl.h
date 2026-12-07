@@ -556,6 +556,8 @@ private:
 	bool OnListViewChar(wchar_t character);
 	void SetTypeFilter(const std::wstring &filter);
 	bool MatchesTypeFilter(const std::wstring &name) const;
+	void RestoreSelectionAfterFilter(const std::vector<PidlAbsolute> &previousSelection);
+	void SelectFirstItemIfNothingSelected();
 	std::wstring m_typeFilter;
 
 	void UpdateFiltering();

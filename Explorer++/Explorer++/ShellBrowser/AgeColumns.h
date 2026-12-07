@@ -10,6 +10,8 @@
 #include "../../Helper/ProcessHelper.h"
 #include <windows.h>
 #include <commctrl.h>
+#include <algorithm>
+#include <climits>
 #include <cstdio>
 #include <cstdlib>
 #include <filesystem>
@@ -45,6 +47,8 @@ struct Settings
 	COLORREF bar = RGB(0, 120, 215);
 	COLORREF barFull = RGB(215, 60, 60);
 	int barThreshold = 90;
+	COLORREF selection = RGB(0, 95, 184);
+	COLORREF selectionText = RGB(255, 255, 255);
 };
 
 inline ULONGLONG GetAgeInSeconds(const FILETIME &fileTime)
@@ -86,12 +90,18 @@ inline std::wstring FormatAgo(const FILETIME &fileTime)
 		return std::to_wstring(hours) + L"h";
 	}
 
-	if (days < 365)
+	// Days up to 29, then months up to 11, then years.
+	if (days < 30)
 	{
 		return std::to_wstring(days) + L"d";
 	}
 
-	return std::to_wstring(days / 365) + L"y";
+	if (days < 360)
+	{
+		return std::to_wstring(days / 30) + L"mo";
+	}
+
+	return std::to_wstring(std::max<ULONGLONG>(1, days / 365)) + L"y";
 }
 
 inline Bucket GetBucket(const FILETIME &fileTime)
@@ -193,6 +203,8 @@ inline const Settings &GetSettings()
 
 			WriteColor(output, "bar", settings.bar);
 			WriteColor(output, "barfull", settings.barFull);
+			WriteColor(output, "selection", settings.selection);
+			WriteColor(output, "selectiontext", settings.selectionText);
 			output << "barthreshold=" << settings.barThreshold << "\n";
 		}
 
@@ -201,6 +213,7 @@ inline const Settings &GetSettings()
 
 	std::ifstream input(path);
 	std::string line;
+	bool foundSelection = false;
 
 	while (std::getline(input, line))
 	{
@@ -230,7 +243,16 @@ inline const Settings &GetSettings()
 
 		COLORREF color = RGB(r & 0xFF, g & 0xFF, b & 0xFF);
 
-		if (name == "bar")
+		if (name == "selection")
+		{
+			settings.selection = color;
+			foundSelection = true;
+		}
+		else if (name == "selectiontext")
+		{
+			settings.selectionText = color;
+		}
+		else if (name == "bar")
 		{
 			settings.bar = color;
 		}
@@ -247,6 +269,20 @@ inline const Settings &GetSettings()
 					settings.colors[i] = color;
 				}
 			}
+		}
+	}
+
+	input.close();
+
+	// Older settings file without the selection colors: add them (existing lines stay).
+	if (!foundSelection)
+	{
+		std::ofstream output(path, std::ios::app);
+
+		if (output)
+		{
+			WriteColor(output, "selection", settings.selection);
+			WriteColor(output, "selectiontext", settings.selectionText);
 		}
 	}
 
@@ -278,7 +314,7 @@ inline RECT PaintCellBackground(HWND list, NMLVCUSTOMDRAW *customDraw)
 
 	if (customDraw->nmcd.uItemState & CDIS_SELECTED)
 	{
-		background = GetSysColor(COLOR_HIGHLIGHT);
+		background = GetSettings().selection;
 	}
 
 	HBRUSH brush = CreateSolidBrush(background);

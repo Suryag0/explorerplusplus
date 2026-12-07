@@ -482,6 +482,7 @@ void ShellBrowserImpl::OnNavigationComitted(const NavigationRequest *request)
 
 	AddNavigationItems(request, request->GetItems());
 	SelectItems(GetItemsToSelectAfterNavigation(request));
+	SelectFirstItemIfNothingSelected();
 
 	SetNavigationState(NavigationState::Committed);
 }

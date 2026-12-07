@@ -1752,6 +1752,29 @@ LRESULT ShellBrowserImpl::OnListViewCustomDraw(NMLVCUSTOMDRAW *listViewCustomDra
 
 	case CDDS_ITEMPREPAINT:
 	{
+		// Custom: a strong selection color (settings file: "selection" / "selectiontext").
+		if (m_folderSettings.viewMode == ViewMode::Details
+			&& (listViewCustomDraw->nmcd.uItemState & CDIS_SELECTED))
+		{
+			const auto &colors = AgeColumns::GetSettings();
+
+			RECT rowRect;
+			RECT clientRect;
+			ListView_GetItemRect(m_listView, static_cast<int>(listViewCustomDraw->nmcd.dwItemSpec),
+				&rowRect, LVIR_BOUNDS);
+			GetClientRect(m_listView, &clientRect);
+			rowRect.right = clientRect.right;
+
+			HBRUSH brush = CreateSolidBrush(colors.selection);
+			FillRect(listViewCustomDraw->nmcd.hdc, &rowRect, brush);
+			DeleteObject(brush);
+
+			listViewCustomDraw->nmcd.uItemState &= ~(CDIS_SELECTED | CDIS_FOCUS);
+			listViewCustomDraw->clrText = colors.selectionText;
+			listViewCustomDraw->clrTextBk = colors.selection;
+			return CDRF_NEWFONT | CDRF_NOTIFYSUBITEMDRAW;
+		}
+
 		const auto &itemInfo =
 			GetItemByIndex(static_cast<int>(listViewCustomDraw->nmcd.dwItemSpec));
 
@@ -1795,13 +1818,24 @@ LRESULT ShellBrowserImpl::OnListViewCustomDraw(NMLVCUSTOMDRAW *listViewCustomDra
 			}
 		}
 
-		// Custom: also ask for per-column drawing (used by the colored "ago" columns).
-		return CDRF_NOTIFYSUBITEMDRAW;
+		// Custom: also ask for per-column drawing (used by the "ago" columns and the % full bar).
+		// Only in details view: other views (e.g. tiles) have no column header with column types.
+		if (m_folderSettings.viewMode == ViewMode::Details)
+		{
+			return CDRF_NOTIFYSUBITEMDRAW;
+		}
+	}
+	break;
 	}
 
 	// Custom: color the "Modified ago" / "Accessed ago" cells based on age.
 	case CDDS_ITEMPREPAINT | CDDS_SUBITEM:
 	{
+		if (m_folderSettings.viewMode != ViewMode::Details)
+		{
+			break;
+		}
+
 		auto columnType = GetColumnTypeByIndex(listViewCustomDraw->iSubItem);
 
 		if (columnType && (*columnType == ColumnType::ModifiedAgo || *columnType == ColumnType::AccessedAgo))
@@ -1830,6 +1864,16 @@ LRESULT ShellBrowserImpl::OnListViewCustomDraw(NMLVCUSTOMDRAW *listViewCustomDra
 				AgeColumns::DrawPercentBar(m_listView, listViewCustomDraw, _wtoi(cellText));
 				return CDRF_SKIPDEFAULT;
 			}
+		}
+
+		// Selected row (other columns): the row was already painted in the selection color.
+		if (listViewCustomDraw->nmcd.uItemState & CDIS_SELECTED)
+		{
+			const auto &colors = AgeColumns::GetSettings();
+			listViewCustomDraw->nmcd.uItemState &= ~(CDIS_SELECTED | CDIS_FOCUS);
+			listViewCustomDraw->clrText = colors.selectionText;
+			listViewCustomDraw->clrTextBk = colors.selection;
+			return CDRF_NEWFONT;
 		}
 	}
 	break;
