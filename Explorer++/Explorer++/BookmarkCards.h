@@ -309,12 +309,6 @@ private:
 			self->OnVScroll(LOWORD(wParam));
 			return 0;
 
-		case WM_DPICHANGED_AFTERPARENT:
-			self->CreateFonts();
-			self->UpdateLayout();
-			InvalidateRect(hwnd, nullptr, FALSE);
-			return 0;
-
 		case WM_NCDESTROY:
 		{
 			LRESULT result = DefWindowProcW(hwnd, msg, wParam, lParam);
@@ -330,8 +324,15 @@ private:
 
 	int Scale(int value) const
 	{
-		UINT dpi = m_hwnd ? GetDpiForWindow(m_hwnd) : 96;
-		return MulDiv(value, static_cast<int>(dpi), 96);
+		HDC screen = GetDC(m_hwnd);
+		int dpi = screen ? GetDeviceCaps(screen, LOGPIXELSX) : 96;
+
+		if (screen)
+		{
+			ReleaseDC(m_hwnd, screen);
+		}
+
+		return MulDiv(value, dpi, 96);
 	}
 
 	void CreateFonts()
@@ -521,7 +522,7 @@ private:
 		m_contentHeight = y + Scale(34) + margin;
 
 		int viewHeight = client.bottom - client.top;
-		m_scrollY = std::clamp(m_scrollY, 0, std::max(0, m_contentHeight - viewHeight));
+		m_scrollY = std::clamp<int>(m_scrollY, 0, std::max<int>(0, m_contentHeight - viewHeight));
 
 		SCROLLINFO scrollInfo = {};
 		scrollInfo.cbSize = sizeof(scrollInfo);
@@ -537,7 +538,7 @@ private:
 	{
 		RECT client;
 		GetClientRect(m_hwnd, &client);
-		int maxScroll = std::max(0, m_contentHeight - (client.bottom - client.top));
+		int maxScroll = std::max<int>(0, m_contentHeight - static_cast<int>(client.bottom - client.top));
 		newY = std::clamp(newY, 0, maxScroll);
 
 		if (newY != m_scrollY)
