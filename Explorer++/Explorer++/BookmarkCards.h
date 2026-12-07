@@ -3,7 +3,8 @@
 //
 // Each bookmark folder is a card (a collapsible group). Inside a card are its bookmarks (nested
 // bookmark folders are shown indented). Click = open in the current tab, Ctrl+click or middle click
-// = open in a new tab. Bookmarks are the normal Explorer++ bookmarks (Bookmarks menu / manager).
+// = open in a new tab. Right click = add the current folder to a card / remove a bookmark / new
+// card. Bookmarks are the normal Explorer++ bookmarks (Bookmarks menu / manager).
 
 #pragma once
 
@@ -14,9 +15,11 @@
 #include "Bookmarks/BookmarkItem.h"
 #include "Bookmarks/BookmarkTree.h"
 #include "NavigationHelper.h"
+#include "ShellBrowser/ShellBrowser.h"
 #include <boost/signals2.hpp>
 #include <commctrl.h>
 #include <windowsx.h>
+#include <filesystem>
 #include <string>
 #include <vector>
 
@@ -31,6 +34,15 @@ public:
 	}
 
 private:
+	enum MenuId
+	{
+		MENU_OPEN = 1,
+		MENU_OPEN_NEW_TAB,
+		MENU_ADD_CURRENT_FOLDER,
+		MENU_REMOVE,
+		MENU_NEW_CARD
+	};
+
 	BookmarkCards(HWND parent, BrowserWindow *browser, AppServices *appServices) :
 		m_browser(browser),
 		m_tree(appServices->GetBookmarkTree())
@@ -84,6 +96,10 @@ private:
 				OpenFolderDisposition::BackgroundTab);
 			return 0;
 
+		case WM_CONTEXTMENU:
+			self->OnContextMenu(GET_X_LPARAM(lParam), GET_Y_LPARAM(lParam));
+			return 0;
+
 		case WM_SIZE:
 		{
 			LRESULT result = DefSubclassProc(hwnd, msg, wParam, lParam);
@@ -110,33 +126,152 @@ private:
 		ListView_SetColumnWidth(m_list, 0, clientRect.right - clientRect.left);
 	}
 
-	void OnClick(int x, int y, OpenFolderDisposition disposition)
+	struct HitResult
 	{
+		int groupId = -1;
+		BookmarkItem *bookmark = nullptr;
+	};
+
+	// What is at the (client) point: a bookmark row, an empty card row, or a card header.
+	HitResult HitTest(int x, int y)
+	{
+		HitResult result;
+
 		LVHITTESTINFO hitTest = {};
 		hitTest.pt = { x, y };
 		ListView_HitTest(m_list, &hitTest);
 
-		if (hitTest.iItem < 0 || !(hitTest.flags & LVHT_ONITEM))
+		if (hitTest.iItem >= 0 && (hitTest.flags & LVHT_ONITEM))
+		{
+			LVITEMW item = {};
+			item.mask = LVIF_PARAM | LVIF_GROUPID;
+			item.iItem = hitTest.iItem;
+			ListView_GetItem(m_list, &item);
+
+			result.groupId = item.iGroupId;
+
+			if (item.lParam >= 0 && item.lParam < static_cast<LPARAM>(m_guids.size()))
+			{
+				auto *bookmarkItem = m_tree->MaybeGetBookmarkItemById(m_guids[item.lParam]);
+
+				if (bookmarkItem && bookmarkItem->IsBookmark())
+				{
+					result.bookmark = bookmarkItem;
+				}
+			}
+		}
+		else if (hitTest.flags & LVHT_EX_GROUP_HEADER)
+		{
+			result.groupId = hitTest.iGroup;
+		}
+
+		return result;
+	}
+
+	void OnClick(int x, int y, OpenFolderDisposition disposition)
+	{
+		auto hit = HitTest(x, y);
+
+		if (hit.bookmark)
+		{
+			BookmarkHelper::OpenBookmarkItemWithDisposition(hit.bookmark, disposition, m_browser);
+		}
+	}
+
+	void OnContextMenu(int screenX, int screenY)
+	{
+		POINT clientPoint = { screenX, screenY };
+
+		if (screenX == -1 && screenY == -1)
+		{
+			GetCursorPos(&clientPoint);
+			screenX = clientPoint.x;
+			screenY = clientPoint.y;
+		}
+
+		ScreenToClient(m_list, &clientPoint);
+		auto hit = HitTest(clientPoint.x, clientPoint.y);
+
+		BookmarkItem *card = nullptr;
+
+		if (hit.groupId > 0 && hit.groupId < static_cast<int>(m_groupGuids.size()))
+		{
+			card = m_tree->MaybeGetBookmarkItemById(m_groupGuids[hit.groupId]);
+		}
+
+		HMENU menu = CreatePopupMenu();
+
+		if (hit.bookmark)
+		{
+			AppendMenuW(menu, MF_STRING, MENU_OPEN, L"Open");
+			AppendMenuW(menu, MF_STRING, MENU_OPEN_NEW_TAB, L"Open in new tab");
+			AppendMenuW(menu, MF_SEPARATOR, 0, nullptr);
+		}
+
+		if (card)
+		{
+			AppendMenuW(menu, MF_STRING, MENU_ADD_CURRENT_FOLDER,
+				L"Add current folder to this card");
+		}
+
+		if (hit.bookmark)
+		{
+			AppendMenuW(menu, MF_STRING, MENU_REMOVE, L"Remove this bookmark");
+		}
+
+		AppendMenuW(menu, MF_SEPARATOR, 0, nullptr);
+		AppendMenuW(menu, MF_STRING, MENU_NEW_CARD, L"New card (rename it from Bookmarks > Manage)");
+
+		int command = TrackPopupMenu(menu, TPM_RETURNCMD | TPM_RIGHTBUTTON, screenX, screenY, 0,
+			m_list, nullptr);
+		DestroyMenu(menu);
+
+		switch (command)
+		{
+		case MENU_OPEN:
+			BookmarkHelper::OpenBookmarkItemWithDisposition(hit.bookmark,
+				OpenFolderDisposition::CurrentTab, m_browser);
+			break;
+
+		case MENU_OPEN_NEW_TAB:
+			BookmarkHelper::OpenBookmarkItemWithDisposition(hit.bookmark,
+				OpenFolderDisposition::ForegroundTab, m_browser);
+			break;
+
+		case MENU_ADD_CURRENT_FOLDER:
+			AddCurrentFolder(card);
+			break;
+
+		case MENU_REMOVE:
+			m_tree->RemoveBookmarkItem(hit.bookmark);
+			break;
+
+		case MENU_NEW_CARD:
+			m_tree->AddBookmarkItem(m_tree->GetBookmarksToolbarFolder(),
+				std::make_unique<BookmarkItem>(std::wstring_view(L"New card")));
+			break;
+		}
+	}
+
+	void AddCurrentFolder(BookmarkItem *card)
+	{
+		auto *shellBrowser = m_browser->GetActiveShellBrowser();
+
+		if (!card || !shellBrowser)
 		{
 			return;
 		}
 
-		LVITEMW item = {};
-		item.mask = LVIF_PARAM;
-		item.iItem = hitTest.iItem;
-		ListView_GetItem(m_list, &item);
+		std::wstring location = shellBrowser->GetDirectoryPath();
+		std::wstring name = std::filesystem::path(location).filename().wstring();
 
-		if (item.lParam < 0 || item.lParam >= static_cast<LPARAM>(m_guids.size()))
+		if (name.empty())
 		{
-			return;
+			name = location;
 		}
 
-		auto *bookmarkItem = m_tree->MaybeGetBookmarkItemById(m_guids[item.lParam]);
-
-		if (bookmarkItem && bookmarkItem->IsBookmark())
-		{
-			BookmarkHelper::OpenBookmarkItemWithDisposition(bookmarkItem, disposition, m_browser);
-		}
+		m_tree->AddBookmarkItem(card, std::make_unique<BookmarkItem>(std::wstring_view(name),
+										  std::wstring_view(location)));
 	}
 
 	void Rebuild()
@@ -153,24 +288,41 @@ private:
 		ListView_RemoveAllGroups(m_list);
 		ListView_EnableGroupView(m_list, TRUE);
 		m_guids.clear();
+		m_groupGuids.assign(1, L"");
 		m_nextGroupId = 1;
 
-		const BookmarkItem *permanentFolders[] = { m_tree->GetBookmarksToolbarFolder(),
-			m_tree->GetBookmarksMenuFolder(), m_tree->GetOtherBookmarksFolder() };
+		const BookmarkItem *toolbar = m_tree->GetBookmarksToolbarFolder();
+		const BookmarkItem *permanentFolders[] = { toolbar, m_tree->GetBookmarksMenuFolder(),
+			m_tree->GetOtherBookmarksFolder() };
 
 		for (const BookmarkItem *permanent : permanentFolders)
 		{
-			// Bookmarks directly inside the permanent folder form one card...
-			int groupId = AddGroup(permanent->GetName());
-			int numAdded = 0;
+			bool hasDirectBookmarks = false;
 
 			for (const auto &child : permanent->GetChildren())
 			{
 				if (child->IsBookmark())
 				{
-					AddBookmark(groupId, child.get(), 0);
-					numAdded++;
+					hasDirectBookmarks = true;
 				}
+			}
+
+			// Bookmarks directly inside the permanent folder form one card (the toolbar card is
+			// always shown, so there is always somewhere to add bookmarks)...
+			if (hasDirectBookmarks || permanent == toolbar)
+			{
+				int groupId = AddGroup(permanent->GetName(), permanent->GetGUID());
+				int rowsBefore = ListView_GetItemCount(m_list);
+
+				for (const auto &child : permanent->GetChildren())
+				{
+					if (child->IsBookmark())
+					{
+						AddBookmark(groupId, child.get(), 0);
+					}
+				}
+
+				AddPlaceholderIfEmpty(groupId, rowsBefore);
 			}
 
 			// ...and every folder inside it is a card of its own.
@@ -178,12 +330,12 @@ private:
 			{
 				if (child->IsFolder())
 				{
-					int folderGroupId = AddGroup(child->GetName());
+					int folderGroupId = AddGroup(child->GetName(), child->GetGUID());
+					int rowsBefore = ListView_GetItemCount(m_list);
 					AddFolderContents(folderGroupId, child.get(), 0);
+					AddPlaceholderIfEmpty(folderGroupId, rowsBefore);
 				}
 			}
-
-			(void) numAdded;
 		}
 
 		UpdateColumnWidth();
@@ -193,9 +345,10 @@ private:
 		m_rebuilding = false;
 	}
 
-	int AddGroup(const std::wstring &title)
+	int AddGroup(const std::wstring &title, const std::wstring &folderGuid)
 	{
 		int groupId = m_nextGroupId++;
+		m_groupGuids.push_back(folderGuid);
 
 		std::wstring header = title;
 
@@ -209,6 +362,15 @@ private:
 		ListView_InsertGroup(m_list, -1, &group);
 
 		return groupId;
+	}
+
+	// A group without any item isn't shown by the listview, so an empty card gets a hint row.
+	void AddPlaceholderIfEmpty(int groupId, int rowsBefore)
+	{
+		if (ListView_GetItemCount(m_list) == rowsBefore)
+		{
+			AddRow(groupId, L"(empty - right click to add the current folder)", -1, 0);
+		}
 	}
 
 	void AddFolderContents(int groupId, const BookmarkItem *folder, int indent)
@@ -252,6 +414,7 @@ private:
 	BrowserWindow *m_browser;
 	BookmarkTree *m_tree;
 	std::vector<std::wstring> m_guids;
+	std::vector<std::wstring> m_groupGuids;
 	int m_nextGroupId = 1;
 	bool m_rebuilding = false;
 	std::vector<boost::signals2::scoped_connection> m_connections;

@@ -1229,7 +1229,10 @@ bool ShellBrowserImpl::IsCommandEnabled(int command) const
 {
 	switch (command)
 	{
+	// Custom: copy path is always available (copies the folder path if nothing is selected).
 	case IDM_FILE_COPYITEMPATH:
+		return true;
+
 	case IDM_FILE_COPYUNIVERSALFILEPATHS:
 		return ListView_GetSelectedCount(m_listView) > 0;
 
@@ -1340,6 +1343,13 @@ void ShellBrowserImpl::ExecuteCommand(int command)
 void ShellBrowserImpl::CopySelectedItemPaths(PathType pathType) const
 {
 	auto selectedItems = GetSelectedItemPidls();
+
+	// Custom: with nothing selected, the path of the current folder is copied.
+	if (selectedItems.empty())
+	{
+		selectedItems = { GetDirectory() };
+	}
+
 	CopyItemPathsToClipboard(m_clipboardStore, selectedItems, pathType);
 }
 

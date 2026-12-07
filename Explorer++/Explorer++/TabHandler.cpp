@@ -74,31 +74,9 @@ void Explorerplusplus::OnTabCreated(const Tab &tab)
  * tab, else the default directory is opened. */
 void Explorerplusplus::OnNewTab()
 {
-	const Tab &selectedTab = GetActivePane()->GetTabBar()->GetSelectedTab();
-	int selectionIndex = ListView_GetNextItem(selectedTab.GetShellBrowserImpl()->GetListView(), -1,
-		LVNI_FOCUSED | LVNI_SELECTED);
-
-	if (selectionIndex != -1)
-	{
-		auto fileFindData = selectedTab.GetShellBrowserImpl()->GetItemFileFindData(selectionIndex);
-
-		/* If the selected item is a folder, open that folder in a new tab, else
-		 * just use the default new tab directory. */
-		if (WI_IsFlagSet(fileFindData.dwFileAttributes, FILE_ATTRIBUTE_DIRECTORY))
-		{
-			auto pidl = selectedTab.GetShellBrowserImpl()->GetItemCompleteIdl(selectionIndex);
-			const auto &cols = selectedTab.GetShellBrowserImpl()->GetAllColumnSets();
-
-			auto navigateParams = NavigateParams::Normal(pidl.get());
-			GetActivePane()->GetTabBar()->CreateNewTab(navigateParams, { .selected = true },
-				nullptr, &cols);
-			return;
-		}
-	}
-
-	/* Either no items are selected, or the focused + selected item was not a
-	 * folder; open the default tab directory. */
-	GetActivePane()->GetTabBar()->CreateNewTabInDefaultDirectory({ .selected = true });
+	// Custom: a new tab (Ctrl+T) always opens "This PC" (never the selected folder).
+	GetActivePane()->GetTabBar()->CreateNewTab(m_config->defaultTabDirectoryStatic,
+		{ .selected = true });
 }
 
 void Explorerplusplus::CreateInitialTabs(const WindowStorageData &storageData)

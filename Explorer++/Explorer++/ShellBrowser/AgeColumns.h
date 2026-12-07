@@ -1,13 +1,15 @@
-// Custom (Surya fork): "Modified ago" / "Accessed ago" column text + age colors.
+// Custom (Surya fork): "Modified ago" / "Accessed ago" cells (colored boxes) and the "% full" bar.
 // Header-only on purpose (no vcxproj change -> fewer upstream merge conflicts).
 //
 // Colors can be changed in "agecolors.txt" (next to the exe). The file is created with defaults on
-// first use. One line per age bucket: name=R,G,B
+// first use. Format: name=R,G,B (the age names are the box colors). "barthreshold" is the percent
+// from which the "% full" bar uses the "barfull" color.
 
 #pragma once
 
 #include "../../Helper/ProcessHelper.h"
 #include <windows.h>
+#include <commctrl.h>
 #include <cstdio>
 #include <cstdlib>
 #include <filesystem>
@@ -32,8 +34,18 @@ enum Bucket
 inline const char *const BUCKET_NAMES[Count] = { "minutes", "hours", "days", "weeks", "months",
 	"years" };
 
-inline const COLORREF DEFAULT_COLORS[Count] = { RGB(0, 140, 0), RGB(0, 120, 180), RGB(40, 90, 200),
-	RGB(180, 110, 0), RGB(190, 70, 20), RGB(150, 150, 150) };
+inline const COLORREF DEFAULT_COLORS[Count] = { RGB(120, 200, 120), RGB(130, 200, 230),
+	RGB(170, 190, 240), RGB(240, 200, 130), RGB(240, 160, 150), RGB(200, 200, 200) };
+
+inline const char *const FILE_MARKER = "# agecolors v2 (box colors of the ago columns, % full bar)";
+
+struct Settings
+{
+	COLORREF colors[Count];
+	COLORREF bar = RGB(0, 120, 215);
+	COLORREF barFull = RGB(215, 60, 60);
+	int barThreshold = 90;
+};
 
 inline ULONGLONG GetAgeInSeconds(const FILETIME &fileTime)
 {
@@ -122,45 +134,72 @@ inline std::filesystem::path GetColorFilePath()
 	return filePath;
 }
 
-inline const COLORREF *GetColors()
+inline void WriteColor(std::ofstream &output, const char *name, COLORREF color)
 {
-	static COLORREF colors[Count];
+	output << name << "=" << static_cast<int>(GetRValue(color)) << ","
+		   << static_cast<int>(GetGValue(color)) << "," << static_cast<int>(GetBValue(color))
+		   << "\n";
+}
+
+inline const Settings &GetSettings()
+{
+	static Settings settings;
 	static bool loaded = false;
 
 	if (loaded)
 	{
-		return colors;
+		return settings;
 	}
 
 	loaded = true;
 
 	for (int i = 0; i < Count; i++)
 	{
-		colors[i] = DEFAULT_COLORS[i];
+		settings.colors[i] = DEFAULT_COLORS[i];
 	}
 
 	auto path = GetColorFilePath();
-	std::ifstream input(path);
 
-	if (!input)
+	bool currentVersion = false;
+
 	{
+		std::ifstream input(path);
+		std::string firstLine;
+
+		if (input && std::getline(input, firstLine))
+		{
+			if (!firstLine.empty() && firstLine.back() == '\r')
+			{
+				firstLine.pop_back();
+			}
+
+			currentVersion = (firstLine == FILE_MARKER);
+		}
+	}
+
+	if (!currentVersion)
+	{
+		// Missing (or an older format): write the defaults.
 		std::ofstream output(path);
 
 		if (output)
 		{
-			output << "# Colors of the 'Modified ago' / 'Accessed ago' columns. Format: name=R,G,B\n";
+			output << FILE_MARKER << "\n";
 
 			for (int i = 0; i < Count; i++)
 			{
-				output << BUCKET_NAMES[i] << "=" << static_cast<int>(GetRValue(DEFAULT_COLORS[i]))
-					   << "," << static_cast<int>(GetGValue(DEFAULT_COLORS[i])) << ","
-					   << static_cast<int>(GetBValue(DEFAULT_COLORS[i])) << "\n";
+				WriteColor(output, BUCKET_NAMES[i], DEFAULT_COLORS[i]);
 			}
+
+			WriteColor(output, "bar", settings.bar);
+			WriteColor(output, "barfull", settings.barFull);
+			output << "barthreshold=" << settings.barThreshold << "\n";
 		}
 
-		return colors;
+		return settings;
 	}
 
+	std::ifstream input(path);
 	std::string line;
 
 	while (std::getline(input, line))
@@ -173,6 +212,13 @@ inline const COLORREF *GetColors()
 		}
 
 		std::string name = line.substr(0, equals);
+
+		if (name == "barthreshold")
+		{
+			settings.barThreshold = std::atoi(line.c_str() + equals + 1);
+			continue;
+		}
+
 		int r = 0;
 		int g = 0;
 		int b = 0;
@@ -182,21 +228,125 @@ inline const COLORREF *GetColors()
 			continue;
 		}
 
-		for (int i = 0; i < Count; i++)
+		COLORREF color = RGB(r & 0xFF, g & 0xFF, b & 0xFF);
+
+		if (name == "bar")
 		{
-			if (name == BUCKET_NAMES[i])
+			settings.bar = color;
+		}
+		else if (name == "barfull")
+		{
+			settings.barFull = color;
+		}
+		else
+		{
+			for (int i = 0; i < Count; i++)
 			{
-				colors[i] = RGB(r & 0xFF, g & 0xFF, b & 0xFF);
+				if (name == BUCKET_NAMES[i])
+				{
+					settings.colors[i] = color;
+				}
 			}
 		}
 	}
 
-	return colors;
+	return settings;
 }
 
 inline COLORREF GetColor(const FILETIME &fileTime)
 {
-	return GetColors()[GetBucket(fileTime)];
+	return GetSettings().colors[GetBucket(fileTime)];
+}
+
+inline bool IsDark(COLORREF color)
+{
+	int luminance = (GetRValue(color) * 299 + GetGValue(color) * 587 + GetBValue(color) * 114) / 1000;
+	return luminance < 128;
+}
+
+// Paints the background of a cell (selection color for selected rows). Returns the cell rect.
+inline RECT PaintCellBackground(HWND list, NMLVCUSTOMDRAW *customDraw)
+{
+	HDC hdc = customDraw->nmcd.hdc;
+	int item = static_cast<int>(customDraw->nmcd.dwItemSpec);
+
+	RECT cellRect = {};
+	ListView_GetSubItemRect(list, item, customDraw->iSubItem,
+		customDraw->iSubItem == 0 ? LVIR_LABEL : LVIR_BOUNDS, &cellRect);
+
+	COLORREF background = ListView_GetBkColor(list);
+
+	if (customDraw->nmcd.uItemState & CDIS_SELECTED)
+	{
+		background = GetSysColor(COLOR_HIGHLIGHT);
+	}
+
+	HBRUSH brush = CreateSolidBrush(background);
+	FillRect(hdc, &cellRect, brush);
+	DeleteObject(brush);
+
+	return cellRect;
+}
+
+// "7'" in a colored box.
+inline void DrawAgeCell(HWND list, NMLVCUSTOMDRAW *customDraw, const FILETIME &fileTime)
+{
+	HDC hdc = customDraw->nmcd.hdc;
+	RECT cellRect = PaintCellBackground(list, customDraw);
+
+	RECT box = cellRect;
+	InflateRect(&box, -3, -1);
+
+	COLORREF fill = GetColor(fileTime);
+	HBRUSH brush = CreateSolidBrush(fill);
+	FillRect(hdc, &box, brush);
+	DeleteObject(brush);
+
+	std::wstring text = FormatAgo(fileTime);
+	SetBkMode(hdc, TRANSPARENT);
+	SetTextColor(hdc, IsDark(fill) ? RGB(255, 255, 255) : RGB(0, 0, 0));
+	DrawTextW(hdc, text.c_str(), -1, &box, DT_SINGLELINE | DT_VCENTER | DT_CENTER | DT_NOPREFIX);
+}
+
+// "% full" progress bar with the percentage in it.
+inline void DrawPercentBar(HWND list, NMLVCUSTOMDRAW *customDraw, int percent)
+{
+	HDC hdc = customDraw->nmcd.hdc;
+	RECT cellRect = PaintCellBackground(list, customDraw);
+	const Settings &settings = GetSettings();
+
+	if (percent < 0)
+	{
+		percent = 0;
+	}
+
+	if (percent > 100)
+	{
+		percent = 100;
+	}
+
+	RECT track = cellRect;
+	InflateRect(&track, -4, -2);
+
+	bool darkBackground = IsDark(ListView_GetBkColor(list));
+	COLORREF trackColor = darkBackground ? RGB(70, 70, 70) : RGB(215, 215, 215);
+
+	HBRUSH trackBrush = CreateSolidBrush(trackColor);
+	FillRect(hdc, &track, trackBrush);
+	DeleteObject(trackBrush);
+
+	RECT fillRect = track;
+	fillRect.right = track.left + (track.right - track.left) * percent / 100;
+
+	HBRUSH fillBrush =
+		CreateSolidBrush(percent >= settings.barThreshold ? settings.barFull : settings.bar);
+	FillRect(hdc, &fillRect, fillBrush);
+	DeleteObject(fillBrush);
+
+	std::wstring text = std::to_wstring(percent) + L"%";
+	SetBkMode(hdc, TRANSPARENT);
+	SetTextColor(hdc, darkBackground ? RGB(255, 255, 255) : RGB(0, 0, 0));
+	DrawTextW(hdc, text.c_str(), -1, &track, DT_SINGLELINE | DT_VCENTER | DT_CENTER | DT_NOPREFIX);
 }
 
 }

@@ -173,11 +173,8 @@ void App::LoadSettings(std::vector<WindowStorageData> &windows)
 	{
 		m_saveLocation = SaveLocation::ConfigFile;
 	}
-	else
-	{
-		appStorage = RegistryAppStorageFactory::MaybeCreate(Storage::REGISTRY_APPLICATION_KEY_PATH,
-			Storage::OperationType::Load);
-	}
+
+	// Custom: settings are never read from the registry (portable, config.xml only).
 
 	if (appStorage)
 	{

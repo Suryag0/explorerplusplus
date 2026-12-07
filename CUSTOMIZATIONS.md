@@ -43,3 +43,11 @@ Har custom feature: kya kiya, kaunsi files badli/judi, aur kyun.
 
 ### Bookmark cards (V1-8)
 - Nayi file `BookmarkCards.h`; `Explorer++.cpp` (`CreateFolderControls`) me folder tree ki jagah cards.
+
+### Round 2 (testing ke baad)
+- Ago columns ab rang ke box me (`AgeColumns.h` `DrawAgeCell`, `ListView.cpp` custom draw); `% full` progress bar (`DrawPercentBar`). `agecolors.txt` v2 (bar rang + `barthreshold`).
+- Right arrow drives/virtual folders par bhi (`ListView.cpp`).
+- Ctrl+T hamesha This PC (`TabHandler.cpp` `OnNewTab`).
+- Copy path (`copy_file_paths`): kuch selected nahi to current folder ka path (`ShellBrowserImpl.cpp`).
+- Settings registry se kabhi load nahi hoti (`App.cpp` `LoadSettings`).
+- Bookmark cards: empty card ka hint row, right-click menu (add current folder / remove / new card) (`BookmarkCards.h`).

@@ -1023,8 +1023,22 @@ void ShellBrowserImpl::OnListViewKeyDown(const NMLVKEYDOWN *lvKeyDown)
 			{
 				const auto &selectedItem = GetItemByIndex(selectedIndex);
 
-				if (selectedItem.isFindDataValid
-					&& WI_IsFlagSet(selectedItem.wfd.dwFileAttributes, FILE_ATTRIBUTE_DIRECTORY))
+				bool isFolder = false;
+
+				if (selectedItem.isFindDataValid)
+				{
+					isFolder = WI_IsFlagSet(selectedItem.wfd.dwFileAttributes,
+						FILE_ATTRIBUTE_DIRECTORY);
+				}
+				else
+				{
+					// Drives and other virtual folders have no find data.
+					SFGAOF attributes = SFGAO_FOLDER;
+					isFolder = SUCCEEDED(GetItemAttributes(selectedItem.pidlComplete.Raw(), &attributes))
+						&& WI_IsFlagSet(attributes, SFGAO_FOLDER);
+				}
+
+				if (isFolder)
 				{
 					OpenSelectedItems();
 				}
@@ -1800,8 +1814,21 @@ LRESULT ShellBrowserImpl::OnListViewCustomDraw(NMLVCUSTOMDRAW *listViewCustomDra
 				const FILETIME &fileTime = (*columnType == ColumnType::ModifiedAgo)
 					? itemInfo.wfd.ftLastWriteTime
 					: itemInfo.wfd.ftLastAccessTime;
-				listViewCustomDraw->clrText = AgeColumns::GetColor(fileTime);
-				return CDRF_NEWFONT;
+				AgeColumns::DrawAgeCell(m_listView, listViewCustomDraw, fileTime);
+				return CDRF_SKIPDEFAULT;
+			}
+		}
+		else if (columnType && *columnType == ColumnType::PercentFull)
+		{
+			// The percentage is read from the cell text (so no disk access happens while painting).
+			wchar_t cellText[16] = {};
+			ListView_GetItemText(m_listView, static_cast<int>(listViewCustomDraw->nmcd.dwItemSpec),
+				listViewCustomDraw->iSubItem, cellText, static_cast<int>(std::size(cellText)));
+
+			if (cellText[0] != L'\0')
+			{
+				AgeColumns::DrawPercentBar(m_listView, listViewCustomDraw, _wtoi(cellText));
+				return CDRF_SKIPDEFAULT;
 			}
 		}
 	}
