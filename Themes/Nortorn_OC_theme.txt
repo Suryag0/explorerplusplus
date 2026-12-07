@@ -1,7 +1,0 @@
-# Nortorn_OC_theme - colors taken from the OneCommander theme 'Nortorn'. Format: name=R,G,B
-# You can edit the numbers. background = file list, selection = selected row.
-background=4,2,172
-text=84,254,252
-selection=84,254,252
-selectiontext=0,0,0
-dimtext=252,254,84

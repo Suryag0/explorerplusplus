@@ -465,6 +465,9 @@ private:
 	BOOL OnListViewBeginLabelEdit(const NMLVDISPINFO *dispInfo);
 	BOOL OnListViewEndLabelEdit(const NMLVDISPINFO *dispInfo);
 	LRESULT OnListViewCustomDraw(NMLVCUSTOMDRAW *listViewCustomDraw);
+	bool DrawCustomCell(HDC hdc, int item, int subItem, ColumnType columnType, const RECT &cellRect,
+		COLORREF cellBackground);
+	COLORREF GetCellBackgroundColor(int item) const;
 	void OnColorRulesUpdated();
 	void OnFullRowSelectUpdated(BOOL newValue);
 	void OnCheckBoxSelectionUpdated(BOOL newValue);

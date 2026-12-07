@@ -8,7 +8,6 @@
 #pragma once
 
 #include "../../Helper/ProcessHelper.h"
-#include "../OcTheme.h"
 #include <windows.h>
 #include <commctrl.h>
 #include <algorithm>
@@ -214,7 +213,6 @@ inline const Settings &GetSettings()
 
 	std::ifstream input(path);
 	std::string line;
-	bool foundSelection = false;
 
 	while (std::getline(input, line))
 	{
@@ -247,7 +245,6 @@ inline const Settings &GetSettings()
 		if (name == "selection")
 		{
 			settings.selection = color;
-			foundSelection = true;
 		}
 		else if (name == "selectiontext")
 		{
@@ -273,34 +270,7 @@ inline const Settings &GetSettings()
 		}
 	}
 
-	input.close();
-
-	// Older settings file without the selection colors: add them (existing lines stay).
-	if (!foundSelection)
-	{
-		std::ofstream output(path, std::ios::app);
-
-		if (output)
-		{
-			WriteColor(output, "selection", settings.selection);
-			WriteColor(output, "selectiontext", settings.selectionText);
-		}
-	}
-
 	return settings;
-}
-
-// The selected row colors: from the active OneCommander theme, else from agecolors.txt.
-inline COLORREF SelectionColor()
-{
-	auto theme = OcTheme::Active();
-	return theme ? theme->selection : GetSettings().selection;
-}
-
-inline COLORREF SelectionTextColor()
-{
-	auto theme = OcTheme::Active();
-	return theme ? theme->selectionText : GetSettings().selectionText;
 }
 
 inline COLORREF GetColor(const FILETIME &fileTime)
@@ -314,35 +284,13 @@ inline bool IsDark(COLORREF color)
 	return luminance < 128;
 }
 
-// Paints the background of a cell (selection color for selected rows). Returns the cell rect.
-inline RECT PaintCellBackground(HWND list, NMLVCUSTOMDRAW *customDraw)
+// "7'" in a colored box. cellBackground = what is behind the box (list or selection color).
+inline void DrawAgeBox(HDC hdc, const RECT &cellRect, const FILETIME &fileTime,
+	COLORREF cellBackground)
 {
-	HDC hdc = customDraw->nmcd.hdc;
-	int item = static_cast<int>(customDraw->nmcd.dwItemSpec);
-
-	RECT cellRect = {};
-	ListView_GetSubItemRect(list, item, customDraw->iSubItem,
-		customDraw->iSubItem == 0 ? LVIR_LABEL : LVIR_BOUNDS, &cellRect);
-
-	COLORREF background = ListView_GetBkColor(list);
-
-	if (ListView_GetItemState(list, item, LVIS_SELECTED) & LVIS_SELECTED)
-	{
-		background = SelectionColor();
-	}
-
-	HBRUSH brush = CreateSolidBrush(background);
-	FillRect(hdc, &cellRect, brush);
-	DeleteObject(brush);
-
-	return cellRect;
-}
-
-// "7'" in a colored box.
-inline void DrawAgeCell(HWND list, NMLVCUSTOMDRAW *customDraw, const FILETIME &fileTime)
-{
-	HDC hdc = customDraw->nmcd.hdc;
-	RECT cellRect = PaintCellBackground(list, customDraw);
+	HBRUSH backgroundBrush = CreateSolidBrush(cellBackground);
+	FillRect(hdc, &cellRect, backgroundBrush);
+	DeleteObject(backgroundBrush);
 
 	RECT box = cellRect;
 	InflateRect(&box, -3, -1);
@@ -359,26 +307,20 @@ inline void DrawAgeCell(HWND list, NMLVCUSTOMDRAW *customDraw, const FILETIME &f
 }
 
 // "% full" progress bar with the percentage in it.
-inline void DrawPercentBar(HWND list, NMLVCUSTOMDRAW *customDraw, int percent)
+inline void DrawPercentBarCell(HDC hdc, const RECT &cellRect, int percent, COLORREF cellBackground)
 {
-	HDC hdc = customDraw->nmcd.hdc;
-	RECT cellRect = PaintCellBackground(list, customDraw);
 	const Settings &settings = GetSettings();
 
-	if (percent < 0)
-	{
-		percent = 0;
-	}
+	HBRUSH backgroundBrush = CreateSolidBrush(cellBackground);
+	FillRect(hdc, &cellRect, backgroundBrush);
+	DeleteObject(backgroundBrush);
 
-	if (percent > 100)
-	{
-		percent = 100;
-	}
+	percent = std::clamp(percent, 0, 100);
 
 	RECT track = cellRect;
 	InflateRect(&track, -4, -2);
 
-	bool darkBackground = IsDark(ListView_GetBkColor(list));
+	bool darkBackground = IsDark(cellBackground);
 	COLORREF trackColor = darkBackground ? RGB(70, 70, 70) : RGB(215, 215, 215);
 
 	HBRUSH trackBrush = CreateSolidBrush(trackColor);

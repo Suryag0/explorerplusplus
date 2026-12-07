@@ -4,6 +4,7 @@
 
 #include "stdafx.h"
 #include "ShellBrowserImpl.h"
+#include "ThemeManager.h"
 #include "AppServices.h"
 #include "BrowserWindow.h"
 #include "ColorRuleModel.h"
@@ -885,24 +886,6 @@ void ShellBrowserImpl::OnListViewItemChanged(const NMLISTVIEW *changeData)
 		return;
 	}
 
-	// Custom: the selection color also covers the empty area right of the last column, so the
-	// whole row has to be repainted when its selection changes (otherwise an old bar stays).
-	RECT changedRowRect;
-
-	if (changeData->iItem >= 0
-		&& ListView_GetItemRect(m_listView, changeData->iItem, &changedRowRect, LVIR_BOUNDS))
-	{
-		RECT clientRect;
-		GetClientRect(m_listView, &clientRect);
-		changedRowRect.left = 0;
-		changedRowRect.right = clientRect.right;
-		InvalidateRect(m_listView, &changedRowRect, FALSE);
-	}
-	else
-	{
-		InvalidateRect(m_listView, nullptr, FALSE);
-	}
-
 	if (m_config->checkBoxSelection.get())
 	{
 		if (!previouslySelected && currentlySelected)
@@ -1770,30 +1753,6 @@ LRESULT ShellBrowserImpl::OnListViewCustomDraw(NMLVCUSTOMDRAW *listViewCustomDra
 
 	case CDDS_ITEMPREPAINT:
 	{
-		// Custom: a strong selection color (settings file: "selection" / "selectiontext").
-		if (m_folderSettings.viewMode == ViewMode::Details
-			&& (ListView_GetItemState(m_listView, static_cast<int>(listViewCustomDraw->nmcd.dwItemSpec),
-					LVIS_SELECTED)
-				& LVIS_SELECTED))
-		{
-
-			RECT rowRect;
-			RECT clientRect;
-			ListView_GetItemRect(m_listView, static_cast<int>(listViewCustomDraw->nmcd.dwItemSpec),
-				&rowRect, LVIR_BOUNDS);
-			GetClientRect(m_listView, &clientRect);
-			rowRect.right = clientRect.right;
-
-			HBRUSH brush = CreateSolidBrush(AgeColumns::SelectionColor());
-			FillRect(listViewCustomDraw->nmcd.hdc, &rowRect, brush);
-			DeleteObject(brush);
-
-			listViewCustomDraw->nmcd.uItemState &= ~(CDIS_SELECTED | CDIS_FOCUS | CDIS_HOT);
-			listViewCustomDraw->clrText = AgeColumns::SelectionTextColor();
-			listViewCustomDraw->clrTextBk = AgeColumns::SelectionColor();
-			return CDRF_NEWFONT | CDRF_NOTIFYSUBITEMDRAW;
-		}
-
 		const auto &itemInfo =
 			GetItemByIndex(static_cast<int>(listViewCustomDraw->nmcd.dwItemSpec));
 
@@ -1856,49 +1815,77 @@ LRESULT ShellBrowserImpl::OnListViewCustomDraw(NMLVCUSTOMDRAW *listViewCustomDra
 
 		auto columnType = GetColumnTypeByIndex(listViewCustomDraw->iSubItem);
 
-		if (columnType && (*columnType == ColumnType::ModifiedAgo || *columnType == ColumnType::AccessedAgo))
+		if (columnType)
 		{
-			const auto &itemInfo =
-				GetItemByIndex(static_cast<int>(listViewCustomDraw->nmcd.dwItemSpec));
+			int item = static_cast<int>(listViewCustomDraw->nmcd.dwItemSpec);
+			RECT cellRect;
 
-			if (itemInfo.isFindDataValid)
+			if (ListView_GetSubItemRect(m_listView, item, listViewCustomDraw->iSubItem, LVIR_BOUNDS,
+					&cellRect)
+				&& DrawCustomCell(listViewCustomDraw->nmcd.hdc, item, listViewCustomDraw->iSubItem,
+					*columnType, cellRect, GetCellBackgroundColor(item)))
 			{
-				const FILETIME &fileTime = (*columnType == ColumnType::ModifiedAgo)
-					? itemInfo.wfd.ftLastWriteTime
-					: itemInfo.wfd.ftLastAccessTime;
-				AgeColumns::DrawAgeCell(m_listView, listViewCustomDraw, fileTime);
 				return CDRF_SKIPDEFAULT;
 			}
-		}
-		else if (columnType && *columnType == ColumnType::PercentFull)
-		{
-			// The percentage is read from the cell text (so no disk access happens while painting).
-			wchar_t cellText[16] = {};
-			ListView_GetItemText(m_listView, static_cast<int>(listViewCustomDraw->nmcd.dwItemSpec),
-				listViewCustomDraw->iSubItem, cellText, static_cast<int>(std::size(cellText)));
-
-			if (cellText[0] != L'\0')
-			{
-				AgeColumns::DrawPercentBar(m_listView, listViewCustomDraw, _wtoi(cellText));
-				return CDRF_SKIPDEFAULT;
-			}
-		}
-
-		// Selected row (other columns): the row was already painted in the selection color.
-		if (ListView_GetItemState(m_listView, static_cast<int>(listViewCustomDraw->nmcd.dwItemSpec),
-				LVIS_SELECTED)
-			& LVIS_SELECTED)
-		{
-			listViewCustomDraw->nmcd.uItemState &= ~(CDIS_SELECTED | CDIS_FOCUS | CDIS_HOT);
-			listViewCustomDraw->clrText = AgeColumns::SelectionTextColor();
-			listViewCustomDraw->clrTextBk = AgeColumns::SelectionColor();
-			return CDRF_NEWFONT;
 		}
 	}
 	break;
 	}
 
 	return CDRF_DODEFAULT;
+}
+
+// Custom: the color behind a cell (the selection color for selected rows, else the list color).
+COLORREF ShellBrowserImpl::GetCellBackgroundColor(int item) const
+{
+	if (ListView_GetItemState(m_listView, item, LVIS_SELECTED) & LVIS_SELECTED)
+	{
+		return m_appServices->GetThemeManager()
+			->GetCurrentColorProvider()
+			->GetSelectedItemBackgroundColor();
+	}
+
+	return ListView_GetBkColor(m_listView);
+}
+
+// Custom: draws the cells of the "Modified ago" / "Accessed ago" (colored box) and "% full" (bar)
+// columns. Returns false for any other column.
+bool ShellBrowserImpl::DrawCustomCell(HDC hdc, int item, int subItem, ColumnType columnType,
+	const RECT &cellRect, COLORREF cellBackground)
+{
+	if (columnType == ColumnType::ModifiedAgo || columnType == ColumnType::AccessedAgo)
+	{
+		const auto &itemInfo = GetItemByIndex(item);
+
+		if (!itemInfo.isFindDataValid)
+		{
+			return false;
+		}
+
+		const FILETIME &fileTime = (columnType == ColumnType::ModifiedAgo)
+			? itemInfo.wfd.ftLastWriteTime
+			: itemInfo.wfd.ftLastAccessTime;
+		AgeColumns::DrawAgeBox(hdc, cellRect, fileTime, cellBackground);
+		return true;
+	}
+
+	if (columnType == ColumnType::PercentFull)
+	{
+		// The percentage is read from the cell text (so no disk access happens while painting).
+		wchar_t cellText[16] = {};
+		ListView_GetItemText(m_listView, item, subItem, cellText,
+			static_cast<int>(std::size(cellText)));
+
+		if (cellText[0] == L'\0')
+		{
+			return false;
+		}
+
+		AgeColumns::DrawPercentBarCell(hdc, cellRect, _wtoi(cellText), cellBackground);
+		return true;
+	}
+
+	return false;
 }
 
 void ShellBrowserImpl::OnColorRulesUpdated()

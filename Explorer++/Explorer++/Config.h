@@ -38,7 +38,7 @@ struct Config
 {
 	LANGID language = LanguageHelper::DEFAULT_LANGUAGE;
 	IconSet iconSet = IconSet::Color;
-	ValueWrapper<Theme> theme = Theme::Light;
+	ValueWrapper<Theme> theme = Theme::Dark;
 	std::wstring defaultTabDirectory = GetComputerFolderPath();
 	const std::wstring defaultTabDirectoryStatic = GetComputerFolderPath();
 	ChangeNotifyMode changeNotifyMode = ChangeNotifyMode::Shell;

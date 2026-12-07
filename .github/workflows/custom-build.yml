@@ -67,7 +67,6 @@ jobs:
             "$PWD\Documentation\User\History.txt" `
             "$PWD\Documentation\User\License.txt" `
             "$PWD\Documentation\User\Readme.txt"
-          7z a artifacts/explorerpp_custom_x64.zip Themes
           if (Test-Path "Explorer++\Explorer++\x64\Release\Everything64.dll") {
             7z a artifacts/explorerpp_custom_x64.zip "$PWD\Explorer++\Explorer++\x64\Release\Everything64.dll"
           }
