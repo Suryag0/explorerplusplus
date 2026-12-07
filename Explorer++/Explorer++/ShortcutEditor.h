@@ -501,9 +501,9 @@ inline void Show(HWND parent, AcceleratorManager *manager)
 	DialogState state;
 	state.manager = manager;
 
-	for (const auto &[name, id] : ACCELERATOR_MAPPINGS)
+	for (const auto &entry : ACCELERATOR_MAPPINGS)
 	{
-		state.names.push_back(name);
+		state.names.push_back(entry.first);
 	}
 
 	std::sort(state.names.begin(), state.names.end());

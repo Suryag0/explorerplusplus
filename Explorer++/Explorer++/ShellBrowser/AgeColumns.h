@@ -177,7 +177,7 @@ inline const COLORREF *GetColors()
 		int g = 0;
 		int b = 0;
 
-		if (std::sscanf(line.c_str() + equals + 1, "%d , %d , %d", &r, &g, &b) != 3)
+		if (sscanf_s(line.c_str() + equals + 1, "%d , %d , %d", &r, &g, &b) != 3)
 		{
 			continue;
 		}

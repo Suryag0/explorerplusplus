@@ -1784,7 +1784,6 @@ LRESULT ShellBrowserImpl::OnListViewCustomDraw(NMLVCUSTOMDRAW *listViewCustomDra
 		// Custom: also ask for per-column drawing (used by the colored "ago" columns).
 		return CDRF_NOTIFYSUBITEMDRAW;
 	}
-	break;
 
 	// Custom: color the "Modified ago" / "Accessed ago" cells based on age.
 	case CDDS_ITEMPREPAINT | CDDS_SUBITEM:

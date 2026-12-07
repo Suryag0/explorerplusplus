@@ -68,7 +68,7 @@ private:
 		std::transform(key.begin(), key.end(), key.begin(),
 			[](wchar_t c) { return static_cast<wchar_t>(std::towlower(c)); });
 
-		while (key.size() > 3 && (key.back() == L'\' || key.back() == L'/'))
+		while (key.size() > 3 && (key.back() == L'\\' || key.back() == L'/'))
 		{
 			key.pop_back();
 		}

@@ -122,7 +122,7 @@ private:
 
 		std::wstring path = folderPath;
 
-		while (path.size() > 3 && (path.back() == L'\' || path.back() == L'/'))
+		while (path.size() > 3 && (path.back() == L'\\' || path.back() == L'/'))
 		{
 			path.pop_back();
 		}
