@@ -50,7 +50,7 @@ struct Config
 	bool treeViewDelayEnabled = false;
 	bool treeViewAutoExpandSelected = false;
 	ValueWrapper<bool> showTaskbarThumbnails = false;
-	ValueWrapper<bool> useFullRowSelect = false;
+	ValueWrapper<bool> useFullRowSelect = true;
 	bool showFilePreviews = true;
 	bool allowMultipleInstances = true;
 	bool doubleClickTabClose = true;

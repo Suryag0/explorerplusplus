@@ -96,7 +96,7 @@ private:
 	wil::unique_oleuninitialize_call m_oleCleanup;
 
 	const CommandLine::Settings *const m_commandLineSettings;
-	SaveLocation m_saveLocation = SaveLocation::Registry;
+	SaveLocation m_saveLocation = SaveLocation::ConfigFile;
 	AppServices m_appServices;
 	PlatformContextImpl m_platformContext;
 	Runtime m_runtime;
