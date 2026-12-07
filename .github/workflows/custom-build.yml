@@ -47,6 +47,7 @@ jobs:
             Explorer++/Explorer++/Explorer++.vcxproj `
             /p:Configuration=Release `
             /p:Platform=x64 `
+            /p:SolutionDir=$PWD\Explorer++\ `
             /v:minimal
 
       - name: Package
