@@ -1826,7 +1826,6 @@ LRESULT ShellBrowserImpl::OnListViewCustomDraw(NMLVCUSTOMDRAW *listViewCustomDra
 		}
 	}
 	break;
-	}
 
 	// Custom: color the "Modified ago" / "Accessed ago" cells based on age.
 	case CDDS_ITEMPREPAINT | CDDS_SUBITEM:
