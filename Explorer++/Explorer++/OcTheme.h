@@ -8,6 +8,7 @@
 #pragma once
 
 #include "../Helper/ProcessHelper.h"
+#include "../Helper/StringHelper.h"
 #include <windows.h>
 #include <commctrl.h>
 #include <algorithm>
@@ -175,7 +176,7 @@ inline void SetActive(const std::wstring &name)
 
 	if (output)
 	{
-		output << "theme=" << std::string(name.begin(), name.end()) << "\n";
+		output << "theme=" << wstrToUtf8Str(name) << "\n";
 	}
 }
 
