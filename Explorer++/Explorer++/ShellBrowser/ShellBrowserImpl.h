@@ -161,6 +161,8 @@ public:
 	void SelectItems(const std::vector<PidlAbsolute> &pidls);
 	uint64_t GetTotalDirectorySize();
 	uint64_t GetSelectionSize() const;
+	// Custom: total size of the selected folders (from Everything). Empty if Everything can't say.
+	std::optional<uint64_t> GetSelectedFoldersSize() const;
 	bool InVirtualFolder() const;
 	HRESULT CopyItemsToClipboard(const std::vector<PidlAbsolute> &items, ClipboardAction action);
 	void StartRenamingItems(const std::vector<PidlAbsolute> &items);
@@ -392,6 +394,7 @@ private:
 	static std::optional<ItemInfo_t> GetItemInformation(IShellFolder *shellFolder,
 		PCIDLIST_ABSOLUTE pidlDirectory, PCITEMID_CHILD pidlChild);
 	void ChangeFolders(const PidlAbsolute &directory);
+	void RememberFolderView();
 	void PrepareToChangeFolders();
 	void ClearPendingResults();
 	void StoreCurrentlySelectedItems();
@@ -549,6 +552,12 @@ private:
 		WeakPtr<ShellBrowserImpl> weakSelf, PidlAbsolute currentDirectory, Runtime *runtime);
 
 	/* Filtering support. */
+	// Custom: type-to-filter (typing in the listview filters the current folder).
+	bool OnListViewChar(wchar_t character);
+	void SetTypeFilter(const std::wstring &filter);
+	bool MatchesTypeFilter(const std::wstring &name) const;
+	std::wstring m_typeFilter;
+
 	void UpdateFiltering();
 	void RemoveFilteredItems();
 	void RemoveFilteredItem(int iItem, int iItemInternal);

@@ -16,3 +16,30 @@ Har custom feature: kya kiya, kaunsi files badli/judi, aur kyun.
 ### Poori row select + gridlines off
 - `Explorer++/Explorer++/Config.h`: `useFullRowSelect` default `false` -> `true`.
 - `Explorer++/Explorer++/ShellBrowser/FolderSettings.h`: `showGridlines` default `true` -> `false`.
+
+### View/sort yaad rakhna (V1-1)
+- Nayi file `Explorer++/Explorer++/FolderViewMemory.h` (header-only): folder-wise view/sort `folderviews.txt` me (exe ke saath).
+- `ShellBrowser/BrowsingHandler.cpp` (ChangeFolders me restore, `RememberFolderView()`), `ShellBrowserImpl.h/.cpp`, `ColumnManager.cpp` (header click par save). Naye tab ke liye `config.defaultFolderSettings` bhi update hota hai.
+- `ConfigXmlStorage.cpp`: `SortModeGlobal` save/load.
+
+### Type karte hi filter (V1-2)
+- `ShellBrowser/Filtering.cpp` (`OnListViewChar`, `SetTypeFilter`, `MatchesTypeFilter`), `ListView.cpp` (WM_CHAR, Backspace/Esc, "Filter: ..." label), `BrowsingHandler.cpp`, `ShellBrowserImpl.h`.
+- `.pdf` = sirf extension; baaki shabd naam me (kisi bhi order me). Folder bhi filter hote hain.
+
+### Ago columns + % full (V1-4, V1-6)
+- Nayi file `ShellBrowser/AgeColumns.h`; rang `agecolors.txt` (exe ke saath) se badal sakte hain.
+- `Columns.h`, `ColumnXmlStorage.cpp`, `DefaultColumns.h`, `ColumnHelper.cpp`, `ColumnManager.cpp`, `ColumnDataRetrieval.cpp`, `ListView.cpp` (rang).
+- % full ka sort abhi "free space" jaisa chalta hai.
+
+### Arrow keys (V1-7)
+- `ShellBrowser/ListView.cpp`: Details view me, kuch selected ho to Right = folder kholo, Left = parent.
+
+### Folder size Everything se + selected size (V1-5, V1-9)
+- Nayi file `EverythingClient.h` (Everything64.dll runtime pe load, "Everything not running" message). DLL build me download hoke zip me jaati hai.
+- `ColumnDataRetrieval.cpp`, `FolderSettings.h` (`showFolderSizes` default ON), `StatusBar.cpp`, `ShellBrowserImpl.cpp/.h` (`GetSelectedFoldersSize`).
+
+### Shortcut editor (V1-12)
+- Nayi file `ShortcutEditor.h`; Tools menu me "Shortcuts..." (`ToolsMenu.cpp`), startup par apply (`App.cpp`). Settings `shortcuts.txt` (exe ke saath).
+
+### Bookmark cards (V1-8)
+- Nayi file `BookmarkCards.h`; `Explorer++.cpp` (`CreateFolderControls`) me folder tree ki jagah cards.

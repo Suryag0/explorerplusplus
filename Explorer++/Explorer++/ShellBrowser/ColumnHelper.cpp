@@ -86,6 +86,15 @@ std::wstring GetColumnName(const ResourceLoader *resourceLoader, ColumnType colu
 		stringId = IDS_COLUMN_NAME_ACCESSED;
 		break;
 
+	case ColumnType::ModifiedAgo:
+		return L"Modified ago";
+
+	case ColumnType::AccessedAgo:
+		return L"Accessed ago";
+
+	case ColumnType::PercentFull:
+		return L"% full";
+
 	case ColumnType::Title:
 		stringId = IDS_COLUMN_NAME_TITLE;
 		break;
@@ -348,6 +357,15 @@ std::wstring GetColumnDescription(const ResourceLoader *resourceLoader, ColumnTy
 	case ColumnType::Accessed:
 		stringId = IDS_COLUMN_DESCRIPTION_ACCESSED;
 		break;
+
+	case ColumnType::ModifiedAgo:
+		return L"How long ago the item was last modified (colored by age).";
+
+	case ColumnType::AccessedAgo:
+		return L"How long ago the item was last accessed (colored by age).";
+
+	case ColumnType::PercentFull:
+		return L"How full the drive is: (total - free) / total.";
 
 	case ColumnType::Title:
 		stringId = IDS_COLUMN_DESCRIPTION_TITLE;

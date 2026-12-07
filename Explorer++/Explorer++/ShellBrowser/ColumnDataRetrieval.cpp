@@ -7,6 +7,8 @@
 #include "Columns.h"
 #include "FolderSettings.h"
 #include "ItemData.h"
+#include "AgeColumns.h"
+#include "../EverythingClient.h"
 #include "../Helper/DriveInfo.h"
 #include "../Helper/FileOperations.h"
 #include "../Helper/FolderSize.h"
@@ -22,6 +24,24 @@
 #include <filesystem>
 
 BOOL GetPrinterStatusDescription(DWORD dwStatus, TCHAR *szStatus, size_t cchMax);
+
+// Custom: "% full" for drives.
+static std::wstring GetPercentFullColumnText(const BasicItemInfo_t &itemInfo)
+{
+	ULARGE_INTEGER totalBytes;
+	ULARGE_INTEGER freeBytes;
+
+	if (!GetDriveSpaceColumnRawData(itemInfo, true, totalBytes)
+		|| !GetDriveSpaceColumnRawData(itemInfo, false, freeBytes) || totalBytes.QuadPart == 0)
+	{
+		return L"";
+	}
+
+	double percent = static_cast<double>(totalBytes.QuadPart - freeBytes.QuadPart) * 100.0
+		/ static_cast<double>(totalBytes.QuadPart);
+
+	return std::to_wstring(static_cast<int>(percent + 0.5)) + L"%";
+}
 
 std::wstring GetColumnText(ColumnType columnType, const BasicItemInfo_t &basicItemInfo,
 	const GlobalFolderSettings &globalFolderSettings)
@@ -42,6 +62,17 @@ std::wstring GetColumnText(ColumnType columnType, const BasicItemInfo_t &basicIt
 		return GetTimeColumnText(basicItemInfo, TimeType::Created, globalFolderSettings);
 	case ColumnType::Accessed:
 		return GetTimeColumnText(basicItemInfo, TimeType::Accessed, globalFolderSettings);
+
+	// Custom columns.
+	case ColumnType::ModifiedAgo:
+		return basicItemInfo.isFindDataValid ? AgeColumns::FormatAgo(basicItemInfo.wfd.ftLastWriteTime)
+											 : L"";
+	case ColumnType::AccessedAgo:
+		return basicItemInfo.isFindDataValid
+			? AgeColumns::FormatAgo(basicItemInfo.wfd.ftLastAccessTime)
+			: L"";
+	case ColumnType::PercentFull:
+		return GetPercentFullColumnText(basicItemInfo);
 
 	case ColumnType::Attributes:
 		return GetAttributeColumnText(basicItemInfo);
@@ -289,17 +320,17 @@ std::wstring GetSizeColumnText(const BasicItemInfo_t &itemInfo,
 std::wstring GetFolderSizeColumnText(const BasicItemInfo_t &itemInfo,
 	const GlobalFolderSettings &globalFolderSettings)
 {
-	auto folderInfo = GetFolderInfo(itemInfo.getFullPath());
+	// Custom: folder sizes come from Everything (no scanning of the disk).
+	auto result = EverythingClient::GetFolderSize(itemInfo.getFullPath());
 
-	/* TODO: This should
-	be done some other way.
-	Shouldn't depend on
-	the internal index. */
-	// m_cachedFolderSizes.insert({internalIndex, totalFolderSize.QuadPart});
+	if (result.status != EverythingClient::Status::Ok)
+	{
+		return EverythingClient::StatusText(result.status);
+	}
 
 	auto displayFormat = globalFolderSettings.forceSize ? globalFolderSettings.sizeDisplayFormat
 														: SizeDisplayFormat::None;
-	return FormatSizeString(folderInfo.size, displayFormat);
+	return FormatSizeString(result.size, displayFormat);
 }
 
 std::wstring GetTimeColumnText(const BasicItemInfo_t &itemInfo, TimeType timeType,

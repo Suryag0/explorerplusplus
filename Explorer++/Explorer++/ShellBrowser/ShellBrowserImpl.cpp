@@ -14,6 +14,7 @@
 #include "DestroyFilesDialog.h"
 #include "DialogHelper.h"
 #include "DirectoryOperationsHelper.h"
+#include "EverythingClient.h"
 #include "FeatureList.h"
 #include "FileOperations.h"
 #include "FileProgressSink.h"
@@ -309,6 +310,8 @@ void ShellBrowserImpl::SetViewMode(ViewMode viewMode)
 	case ViewMode::LargeThumbnails:
 		break;
 	}
+
+	RememberFolderView();
 }
 
 /* Explicitly sets the view mode within in the listview.
@@ -522,6 +525,7 @@ void ShellBrowserImpl::SetSortMode(SortMode sortMode)
 	m_folderSettings.sortMode = sortMode;
 
 	SortFolder();
+	RememberFolderView();
 }
 
 SortMode ShellBrowserImpl::GetGroupMode() const
@@ -554,6 +558,7 @@ void ShellBrowserImpl::SetSortDirection(SortDirection direction)
 	m_folderSettings.sortDirection = direction;
 
 	SortFolder();
+	RememberFolderView();
 }
 
 SortDirection ShellBrowserImpl::GetGroupSortDirection() const
@@ -816,6 +821,47 @@ uint64_t ShellBrowserImpl::GetTotalDirectorySize()
 uint64_t ShellBrowserImpl::GetSelectionSize() const
 {
 	return m_directoryState.fileSelectionSize;
+}
+
+// Custom: size of all selected folders, taken from Everything. At most 25 folders are looked up (to
+// keep the UI responsive). Returns nullopt if any lookup fails.
+std::optional<uint64_t> ShellBrowserImpl::GetSelectedFoldersSize() const
+{
+	if (m_directoryState.numFoldersSelected == 0)
+	{
+		return 0;
+	}
+
+	if (m_directoryState.numFoldersSelected > 25)
+	{
+		return std::nullopt;
+	}
+
+	uint64_t total = 0;
+	int index = -1;
+
+	while ((index = ListView_GetNextItem(m_listView, index, LVNI_SELECTED)) != -1)
+	{
+		const auto &itemInfo = GetItemByIndex(index);
+
+		if (!itemInfo.isFindDataValid
+			|| !WI_IsFlagSet(itemInfo.wfd.dwFileAttributes, FILE_ATTRIBUTE_DIRECTORY))
+		{
+			continue;
+		}
+
+		auto path = GetDisplayNameWithFallback(itemInfo.pidlComplete.Raw(), SHGDN_FORPARSING);
+		auto result = EverythingClient::GetFolderSize(path);
+
+		if (result.status != EverythingClient::Status::Ok)
+		{
+			return std::nullopt;
+		}
+
+		total += result.size;
+	}
+
+	return total;
 }
 
 void ShellBrowserImpl::VerifySortMode()

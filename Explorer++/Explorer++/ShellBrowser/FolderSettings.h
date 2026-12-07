@@ -40,7 +40,7 @@ struct GlobalFolderSettings
 {
 	bool showExtensions = true;
 	bool showFriendlyDates = true;
-	bool showFolderSizes = false;
+	bool showFolderSizes = true;
 	bool disableFolderSizesNetworkRemovable = false;
 	bool hideSystemFiles = false;
 	bool hideLinkExtension = false;

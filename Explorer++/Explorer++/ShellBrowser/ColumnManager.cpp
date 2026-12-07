@@ -196,7 +196,8 @@ void ShellBrowserImpl::InsertColumn(ColumnType columnType, int columnIndex, int 
 	lvColumn.cx = width;
 
 	if (columnType == ColumnType::Size || columnType == ColumnType::RealSize
-		|| columnType == ColumnType::TotalSize || columnType == ColumnType::FreeSpace)
+		|| columnType == ColumnType::TotalSize || columnType == ColumnType::FreeSpace
+		|| columnType == ColumnType::PercentFull)
 	{
 		lvColumn.mask |= LVCF_FMT;
 		lvColumn.fmt = LVCFMT_RIGHT;
@@ -341,6 +342,17 @@ SortMode ShellBrowserImpl::DetermineColumnSortMode(ColumnType columnType)
 
 	case ColumnType::Accessed:
 		return SortMode::Accessed;
+
+	// Custom: the "ago" columns sort exactly like the date columns they are based on.
+	case ColumnType::ModifiedAgo:
+		return SortMode::DateModified;
+
+	case ColumnType::AccessedAgo:
+		return SortMode::Accessed;
+
+	// Custom: sorts by free space (closest existing sort mode).
+	case ColumnType::PercentFull:
+		return SortMode::FreeSpace;
 
 	case ColumnType::Title:
 		return SortMode::Title;
@@ -509,6 +521,7 @@ void ShellBrowserImpl::ColumnClicked(int iClickedColumn)
 				}
 
 				SortFolder();
+				RememberFolderView();
 
 				break;
 			}

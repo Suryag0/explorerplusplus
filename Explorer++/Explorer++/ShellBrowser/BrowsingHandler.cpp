@@ -8,6 +8,7 @@
 #include "Config.h"
 #include "DocumentServiceProvider.h"
 #include "FeatureList.h"
+#include "FolderViewMemory.h"
 #include "HistoryEntry.h"
 #include "ItemData.h"
 #include "MainResource.h"
@@ -53,11 +54,33 @@ void ShellBrowserImpl::ChangeFolders(const PidlAbsolute &directory)
 	m_directoryState.directory = GetDisplayNameWithFallback(directory.Raw(), SHGDN_FORPARSING);
 	m_directoryState.virtualFolder = isVirtualFolder;
 
+	// Custom: a type-to-filter only applies to the folder it was typed in.
+	m_typeFilter.clear();
+
+	// Custom: restore the remembered view/sort for this folder (if any).
+	if (auto remembered = FolderViewMemory::Get().Find(m_directoryState.directory))
+	{
+		m_folderSettings.viewMode = remembered->viewMode;
+		m_folderSettings.sortMode = remembered->sortMode;
+		m_folderSettings.sortDirection = remembered->sortDirection;
+	}
+
 	SetActiveColumnSet();
 	VerifySortMode();
 	SetViewModeInternal(m_folderSettings.viewMode);
 
 	m_folderVisited = true;
+}
+
+// Custom: remember the current view/sort for this folder, and use it as the default for new tabs.
+void ShellBrowserImpl::RememberFolderView()
+{
+	FolderViewMemory::Get().Store(m_directoryState.directory,
+		{ m_folderSettings.viewMode, m_folderSettings.sortMode, m_folderSettings.sortDirection });
+
+	m_config->defaultFolderSettings.viewMode = m_folderSettings.viewMode;
+	m_config->defaultFolderSettings.sortMode = m_folderSettings.sortMode;
+	m_config->defaultFolderSettings.sortDirection = m_folderSettings.sortDirection;
 }
 
 void ShellBrowserImpl::PrepareToChangeFolders()
@@ -671,7 +694,11 @@ BOOL ShellBrowserImpl::IsFileFiltered(const ItemInfo_t &itemInfo) const
 	BOOL bHideSystemFile = FALSE;
 	BOOL bFilenameFiltered = FALSE;
 
-	if (m_folderSettings.filterEnabled
+	if (!m_typeFilter.empty())
+	{
+		bFilenameFiltered = IsFilenameFiltered(itemInfo.displayName.c_str());
+	}
+	else if (m_folderSettings.filterEnabled
 		&& ((itemInfo.wfd.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY) != FILE_ATTRIBUTE_DIRECTORY))
 	{
 		bFilenameFiltered = IsFilenameFiltered(itemInfo.displayName.c_str());

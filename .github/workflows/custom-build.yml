@@ -50,6 +50,15 @@ jobs:
             /p:SolutionDir=$PWD\Explorer++\ `
             /v:minimal
 
+      # Everything SDK dll (folder sizes). If the download fails the app still works and shows
+      # "Everything64.dll missing" instead of folder sizes.
+      - name: Get Everything64.dll
+        continue-on-error: true
+        run: |
+          Invoke-WebRequest -Uri 'https://www.voidtools.com/Everything-SDK.zip' -OutFile "$env:RUNNER_TEMP\sdk.zip"
+          Expand-Archive "$env:RUNNER_TEMP\sdk.zip" -DestinationPath "$env:RUNNER_TEMP\sdk"
+          Copy-Item "$env:RUNNER_TEMP\sdk\dll\Everything64.dll" "Explorer++\Explorer++\x64\Release\Everything64.dll"
+
       - name: Package
         run: |
           New-Item -ItemType Directory -Force artifacts | Out-Null
@@ -58,6 +67,9 @@ jobs:
             "$PWD\Documentation\User\History.txt" `
             "$PWD\Documentation\User\License.txt" `
             "$PWD\Documentation\User\Readme.txt"
+          if (Test-Path "Explorer++\Explorer++\x64\Release\Everything64.dll") {
+            7z a artifacts/explorerpp_custom_x64.zip "$PWD\Explorer++\Explorer++\x64\Release\Everything64.dll"
+          }
 
       - name: Upload artifact
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1

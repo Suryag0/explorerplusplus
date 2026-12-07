@@ -26,6 +26,7 @@
 #include "RegistryAppStorageFactory.h"
 #include "ResourceHelper.h"
 #include "SessionRestorer.h"
+#include "ShortcutEditor.h"
 #include "ShellWatcher.h"
 #include "TabStorage.h"
 #include "UIThreadExecutor.h"
@@ -73,6 +74,9 @@ App::App(const CommandLine::Settings *commandLineSettings) :
 		L"Msftedit.dll")) // This is needed for version 5 of the Rich Edit control.
 {
 	CHECK(m_richEditLib);
+
+	// Custom: apply the keyboard shortcuts the user changed (saved in shortcuts.txt).
+	ShortcutEditor::ApplySavedShortcuts(&m_acceleratorManager);
 
 	INITCOMMONCONTROLSEX commonControls = {};
 	commonControls.dwSize = sizeof(commonControls);

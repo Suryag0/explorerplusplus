@@ -27,6 +27,8 @@ static const Column_t REAL_FOLDER_DEFAULT_COLUMNS[] = {
 	{ ColumnType::Extension, FALSE, DEFAULT_COLUMN_WIDTH },
 	{ ColumnType::Created, FALSE, DEFAULT_COLUMN_WIDTH },
 	{ ColumnType::Accessed, FALSE, DEFAULT_COLUMN_WIDTH },
+	{ ColumnType::ModifiedAgo, TRUE, DEFAULT_COLUMN_WIDTH },
+	{ ColumnType::AccessedAgo, FALSE, DEFAULT_COLUMN_WIDTH },
 	{ ColumnType::Title, FALSE, DEFAULT_COLUMN_WIDTH },
 	{ ColumnType::Subject, FALSE, DEFAULT_COLUMN_WIDTH },
 	{ ColumnType::Authors, FALSE, DEFAULT_COLUMN_WIDTH },
@@ -67,6 +69,7 @@ static const Column_t MY_COMPUTER_DEFAULT_COLUMNS[] = {
 	{ ColumnType::Type, TRUE, DEFAULT_COLUMN_WIDTH },
 	{ ColumnType::TotalSize, TRUE, DEFAULT_COLUMN_WIDTH },
 	{ ColumnType::FreeSpace, TRUE, DEFAULT_COLUMN_WIDTH },
+	{ ColumnType::PercentFull, TRUE, DEFAULT_COLUMN_WIDTH },
 	{ ColumnType::VirtualComments, FALSE, DEFAULT_COLUMN_WIDTH },
 	{ ColumnType::FileSystem, FALSE, DEFAULT_COLUMN_WIDTH },
 };

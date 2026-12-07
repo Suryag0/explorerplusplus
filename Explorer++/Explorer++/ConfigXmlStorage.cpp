@@ -222,6 +222,7 @@ void LoadFromNode(IXMLDOMNode *settingsNode, Config &config)
 	GetBoolSetting(settingsNode, L"UseFullRowSelect", config.useFullRowSelect);
 	GetBoolSetting(settingsNode, L"TreeViewDelayEnabled", config.treeViewDelayEnabled);
 	GetEnumSetting(settingsNode, L"ViewModeGlobal", config.defaultFolderSettings.viewMode);
+	GetEnumSetting(settingsNode, L"SortModeGlobal", config.defaultFolderSettings.sortMode);
 	GetTextSetting(settingsNode, L"NewTabDirectory", config.defaultTabDirectory);
 	GetEnumSetting(settingsNode, L"InfoTipType", config.infoTipType);
 	GetEnumSetting(settingsNode, L"IconTheme", config.iconSet);
@@ -461,6 +462,9 @@ void SaveToNode(IXMLDOMDocument *xmlDocument, IXMLDOMElement *settingsNode, cons
 	XMLSettings::WriteStandardSetting(xmlDocument, settingsNode, SETTING_NODE_NAME,
 		L"ViewModeGlobal",
 		XMLSettings::EncodeIntValue(static_cast<int>(config.defaultFolderSettings.viewMode)));
+	XMLSettings::WriteStandardSetting(xmlDocument, settingsNode, SETTING_NODE_NAME,
+		L"SortModeGlobal",
+		XMLSettings::EncodeIntValue(static_cast<int>(config.defaultFolderSettings.sortMode)));
 	XMLSettings::WriteStandardSetting(xmlDocument, settingsNode, SETTING_NODE_NAME,
 		L"CheckPinnedToNamespaceTreeProperty",
 		XMLSettings::EncodeBoolValue(config.checkPinnedToNamespaceTreeProperty));

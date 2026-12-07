@@ -90,7 +90,12 @@ enum class ColumnType
 	MediaYear = 63,
 
 	/* Printer columns. */
-	PrinterModel = 64
+	PrinterModel = 64,
+
+	// Custom (Surya fork).
+	ModifiedAgo = 100,
+	AccessedAgo = 101,
+	PercentFull = 102
 };
 
 struct Column_t

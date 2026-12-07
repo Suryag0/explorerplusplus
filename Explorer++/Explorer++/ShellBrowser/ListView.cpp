@@ -27,6 +27,7 @@
 #include "ShellItemContextMenu.h"
 #include "ShellNavigationController.h"
 #include "ShellView.h"
+#include "AgeColumns.h"
 #include "../Helper/CachedIcons.h"
 #include "../Helper/DragDropHelper.h"
 #include "../Helper/FileActionHandler.h"
@@ -46,13 +47,15 @@
 #include <ranges>
 
 const std::vector<ColumnType> COMMON_REAL_FOLDER_COLUMNS = { ColumnType::Name, ColumnType::Type,
-	ColumnType::Size, ColumnType::DateModified, ColumnType::Authors, ColumnType::Title };
+	ColumnType::Size, ColumnType::DateModified, ColumnType::ModifiedAgo, ColumnType::AccessedAgo,
+	ColumnType::Authors, ColumnType::Title };
 
 const std::vector<ColumnType> COMMON_CONTROL_PANEL_COLUMNS = { ColumnType::Name,
 	ColumnType::VirtualComments };
 
 const std::vector<ColumnType> COMMON_MY_COMPUTER_COLUMNS = { ColumnType::Name, ColumnType::Type,
-	ColumnType::TotalSize, ColumnType::FreeSpace, ColumnType::VirtualComments,
+	ColumnType::TotalSize, ColumnType::FreeSpace, ColumnType::PercentFull,
+	ColumnType::VirtualComments,
 	ColumnType::FileSystem };
 
 const std::vector<ColumnType> COMMON_NETWORK_CONNECTIONS_COLUMNS = { ColumnType::Name,
@@ -113,6 +116,14 @@ LRESULT ShellBrowserImpl::ListViewProc(HWND hwnd, UINT uMsg, WPARAM wParam, LPAR
 	// itself receive this message. Returning 0 would prevent that from happening.
 	case WM_RBUTTONDOWN:
 		HANDLE_WM_RBUTTONDOWN(hwnd, wParam, lParam, OnRButtonDown);
+		break;
+
+	// Custom: typing filters the current folder.
+	case WM_CHAR:
+		if (OnListViewChar(static_cast<wchar_t>(wParam)))
+		{
+			return 0;
+		}
 		break;
 
 	case WM_MOUSEWHEEL:
@@ -1000,8 +1011,41 @@ void ShellBrowserImpl::OnListViewKeyDown(const NMLVKEYDOWN *lvKeyDown)
 		OpenSelectedItems();
 		break;
 
+	// Custom: with something selected, Right opens the selected folder and Left goes to the parent
+	// folder (details view only).
+	case VK_RIGHT:
+		if (m_folderSettings.viewMode == ViewMode::Details && !IsKeyDown(VK_CONTROL)
+			&& !IsKeyDown(VK_SHIFT) && !IsKeyDown(VK_MENU) && GetNumSelected() == 1)
+		{
+			int selectedIndex = ListView_GetNextItem(m_listView, -1, LVNI_SELECTED);
+
+			if (selectedIndex != -1)
+			{
+				const auto &selectedItem = GetItemByIndex(selectedIndex);
+
+				if (selectedItem.isFindDataValid
+					&& WI_IsFlagSet(selectedItem.wfd.dwFileAttributes, FILE_ATTRIBUTE_DIRECTORY))
+				{
+					OpenSelectedItems();
+				}
+			}
+		}
+		break;
+
+	case VK_LEFT:
+		if (m_folderSettings.viewMode == ViewMode::Details && !IsKeyDown(VK_CONTROL)
+			&& !IsKeyDown(VK_SHIFT) && !IsKeyDown(VK_MENU) && GetNumSelected() > 0)
+		{
+			m_navigationController->GoUp();
+		}
+		break;
+
 	case VK_BACK:
-		if (IsKeyDown(VK_CONTROL) && !IsKeyDown(VK_SHIFT) && !IsKeyDown(VK_MENU))
+		if (!m_typeFilter.empty() && !IsKeyDown(VK_CONTROL))
+		{
+			SetTypeFilter(m_typeFilter.substr(0, m_typeFilter.size() - 1));
+		}
+		else if (IsKeyDown(VK_CONTROL) && !IsKeyDown(VK_SHIFT) && !IsKeyDown(VK_MENU))
 		{
 			TCHAR root[MAX_PATH];
 			HRESULT hr = StringCchCopy(root, std::size(root), m_directoryState.directory.c_str());
@@ -1027,6 +1071,7 @@ void ShellBrowserImpl::OnListViewKeyDown(const NMLVKEYDOWN *lvKeyDown)
 		break;
 
 	case VK_ESCAPE:
+		SetTypeFilter(L"");
 		m_navigationManager.StopLoading();
 		break;
 	}
@@ -1660,7 +1705,36 @@ LRESULT ShellBrowserImpl::OnListViewCustomDraw(NMLVCUSTOMDRAW *listViewCustomDra
 	switch (listViewCustomDraw->nmcd.dwDrawStage)
 	{
 	case CDDS_PREPAINT:
-		return CDRF_NOTIFYITEMDRAW;
+		return CDRF_NOTIFYITEMDRAW | CDRF_NOTIFYPOSTPAINT;
+
+	// Custom: small "Filter: ..." label at the bottom right while a type-to-filter is active.
+	case CDDS_POSTPAINT:
+		if (!m_typeFilter.empty())
+		{
+			HDC hdc = listViewCustomDraw->nmcd.hdc;
+			RECT clientRect;
+			GetClientRect(m_listView, &clientRect);
+
+			std::wstring text = L"Filter: " + m_typeFilter;
+			HGDIOBJ oldFont =
+				SelectObject(hdc, reinterpret_cast<HFONT>(SendMessage(m_listView, WM_GETFONT, 0, 0)));
+
+			SIZE textSize;
+			GetTextExtentPoint32(hdc, text.c_str(), static_cast<int>(text.size()), &textSize);
+
+			RECT box = { clientRect.right - textSize.cx - 20, clientRect.bottom - textSize.cy - 12,
+				clientRect.right - 4, clientRect.bottom - 4 };
+			HBRUSH brush = CreateSolidBrush(RGB(255, 244, 170));
+			FillRect(hdc, &box, brush);
+			DeleteObject(brush);
+
+			SetBkMode(hdc, TRANSPARENT);
+			SetTextColor(hdc, RGB(0, 0, 0));
+			DrawText(hdc, text.c_str(), -1, &box, DT_SINGLELINE | DT_VCENTER | DT_CENTER);
+
+			SelectObject(hdc, oldFont);
+		}
+		break;
 
 	case CDDS_ITEMPREPAINT:
 	{
@@ -1703,6 +1777,31 @@ LRESULT ShellBrowserImpl::OnListViewCustomDraw(NMLVCUSTOMDRAW *listViewCustomDra
 			if (matchedFileName && matchedAttributes)
 			{
 				listViewCustomDraw->clrText = colorRule->GetColor();
+				return CDRF_NEWFONT | CDRF_NOTIFYSUBITEMDRAW;
+			}
+		}
+
+		// Custom: also ask for per-column drawing (used by the colored "ago" columns).
+		return CDRF_NOTIFYSUBITEMDRAW;
+	}
+	break;
+
+	// Custom: color the "Modified ago" / "Accessed ago" cells based on age.
+	case CDDS_ITEMPREPAINT | CDDS_SUBITEM:
+	{
+		auto columnType = GetColumnTypeByIndex(listViewCustomDraw->iSubItem);
+
+		if (columnType && (*columnType == ColumnType::ModifiedAgo || *columnType == ColumnType::AccessedAgo))
+		{
+			const auto &itemInfo =
+				GetItemByIndex(static_cast<int>(listViewCustomDraw->nmcd.dwItemSpec));
+
+			if (itemInfo.isFindDataValid)
+			{
+				const FILETIME &fileTime = (*columnType == ColumnType::ModifiedAgo)
+					? itemInfo.wfd.ftLastWriteTime
+					: itemInfo.wfd.ftLastAccessTime;
+				listViewCustomDraw->clrText = AgeColumns::GetColor(fileTime);
 				return CDRF_NEWFONT;
 			}
 		}

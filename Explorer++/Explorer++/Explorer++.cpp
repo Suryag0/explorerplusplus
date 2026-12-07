@@ -9,6 +9,7 @@
 #include "AppServices.h"
 #include "ApplicationToolbar.h"
 #include "Bookmarks/UI/BookmarksToolbar.h"
+#include "BookmarkCards.h"
 #include "BrowserList.h"
 #include "Config.h"
 #include "DisplayWindow.h"
@@ -267,8 +268,9 @@ void Explorerplusplus::CreateFolderControls()
 	m_foldersPane = std::make_unique<FoldersPane>(foldersPaneView, m_config, this,
 		m_acceleratorManager, m_resourceLoader);
 
-	m_shellTreeView = ShellTreeView::Create(foldersPaneView->GetHWND(), this, m_appServices);
-	foldersPaneView->SetTreeView(m_shellTreeView->GetHWND());
+	// Custom: bookmark cards replace the folder tree in the left panel.
+	foldersPaneView->SetTreeView(
+		BookmarkCards::Create(foldersPaneView->GetHWND(), this, m_appServices));
 }
 
 void Explorerplusplus::OnFoldersPaneResizeRequested(int updatedWidth)
