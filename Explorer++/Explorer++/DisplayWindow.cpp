@@ -10,6 +10,7 @@
 #include "Config.h"
 #include "DisplayWindowContextMenu.h"
 #include "DisplayWindowView.h"
+#include "EverythingClient.h"
 #include "IconFetcher.h"
 #include "MainResource.h"
 #include "PopupMenuView.h"
@@ -24,6 +25,21 @@
 #include "TabEvents.h"
 #include "../Helper/Helper.h"
 #include "../Helper/StringHelper.h"
+
+// Custom: "Folder size: ..." text for the preview pane (the size comes from Everything).
+static std::wstring GetFolderSizeText(const std::wstring &path, const Config *config)
+{
+	auto result = EverythingClient::GetFolderSize(path);
+	auto displayFormat =
+		config->globalFolderSettings.forceSize ? config->globalFolderSettings.sizeDisplayFormat
+											   : SizeDisplayFormat::None;
+
+	std::wstring sizeText = (result.status == EverythingClient::Status::Ok)
+		? FormatSizeString(result.size, displayFormat)
+		: EverythingClient::StatusText(result.status);
+
+	return L"Folder size: " + sizeText;
+}
 
 DisplayWindow::DisplayWindow(DisplayWindowView *view, BrowserWindow *browser,
 	AppServices *appServices) :
@@ -132,6 +148,12 @@ void DisplayWindow::UpdateViewForZeroFiles(const ShellBrowser *shellBrowser)
 		SHGetFileInfo(reinterpret_cast<LPCTSTR>(pidlDirectory.Raw()), 0, &shfi, sizeof(shfi),
 			SHGFI_PIDL | SHGFI_TYPENAME);
 		m_view->BufferText(shfi.szTypeName);
+
+		/* Custom: folder size (Everything). */
+		if (PathIsDirectory(currentDirectory.c_str()))
+		{
+			m_view->BufferText(GetFolderSizeText(currentDirectory, m_config).c_str());
+		}
 	}
 }
 
@@ -174,6 +196,12 @@ void DisplayWindow::UpdateViewForOneFile(const ShellBrowserImpl *shellBrowser)
 
 			/* File (modified) date. */
 			m_view->BufferText(szDisplayDate);
+
+			/* Custom: size of a selected folder (Everything). */
+			if (WI_IsFlagSet(wfd.dwFileAttributes, FILE_ATTRIBUTE_DIRECTORY))
+			{
+				m_view->BufferText(GetFolderSizeText(fullItemName, m_config).c_str());
+			}
 
 			if (IsImage(fullItemName.c_str()))
 			{
@@ -360,7 +388,9 @@ void DisplayWindow::UpdateViewForMultipleFiles(const ShellBrowserImpl *shellBrow
 
 	if (!shellBrowser->InVirtualFolder())
 	{
-		uint64_t selectionSize = shellBrowser->GetSelectionSize();
+		// Custom: the selected folders are counted too (Everything).
+		uint64_t selectionSize = shellBrowser->GetSelectionSize()
+			+ shellBrowser->GetSelectedFoldersSize().value_or(0);
 		auto displayFormat = m_config->globalFolderSettings.forceSize
 			? m_config->globalFolderSettings.sizeDisplayFormat
 			: SizeDisplayFormat::None;

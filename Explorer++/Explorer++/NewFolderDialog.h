@@ -6,7 +6,9 @@
 #pragma once
 
 #include "CustomCommandIds.h"
+#include "ShellBrowser/NavigateParams.h"
 #include "ShellBrowser/ShellBrowserImpl.h"
+#include "ShellBrowser/ShellNavigationController.h"
 #include "../Helper/Pidl.h"
 #include <commctrl.h>
 #include <shellapi.h>
@@ -246,9 +248,34 @@ inline void Run(HWND parent, ShellBrowserImpl *shellBrowser)
 	// Select the new folder (it may show up in the list a moment later).
 	PIDLIST_ABSOLUTE pidl = nullptr;
 
-	if (SUCCEEDED(SHParseDisplayName(newFolderPath.c_str(), nullptr, &pidl, 0, nullptr)) && pidl)
+	bool havePidl = SUCCEEDED(SHParseDisplayName(newFolderPath.c_str(), nullptr, &pidl, 0, nullptr))
+		&& pidl;
+
+	if (state.move)
+	{
+		// After a move, the folder listing is reloaded by hand (the change notifications that
+		// arrive during a big move can leave the list empty), and the new folder is selected.
+		auto *controller = shellBrowser->GetNavigationController();
+
+		if (controller && controller->GetCurrentEntry())
+		{
+			auto navigateParams = NavigateParams::History(controller->GetCurrentEntry());
+
+			if (havePidl)
+			{
+				navigateParams.itemsToSelect = { PidlAbsolute(pidl) };
+			}
+
+			controller->Navigate(navigateParams);
+		}
+	}
+	else if (havePidl)
 	{
 		shellBrowser->SelectItems({ PidlAbsolute(pidl) });
+	}
+
+	if (pidl)
+	{
 		CoTaskMemFree(pidl);
 	}
 }

@@ -61,3 +61,7 @@ Har custom feature: kya kiya, kaunsi files badli/judi, aur kyun.
 ### Round 4
 - OneCommander themes (`OcTheme.h`, `Themes/`, Tools > Themes) aur custom selection rang HATA diye. Selection ab Explorer++ ka normal. Default theme = Dark (`Config.h`).
 - Bookmark cards ka naya design: rounded cards, "..." / "+" buttons, New group (`BookmarkCards.h`, khud ki window).
+
+### V2
+- Ctrl+Shift+N: `NewFolderDialog.h`, `CustomCommandIds.h` (+ `DefaultAccelerators.cpp`, `AcceleratorMappings.h`, `MainWndSwitch.cpp`). Shift+Enter ke baad folder list manual reload hoti hai.
+- Right side preview pane: purana "display window" ab default vertical (right side) (`Config.h`), aur usme folder/selected folder size Everything se (`DisplayWindow.cpp`).

@@ -59,7 +59,7 @@ struct Config
 	ValueWrapper<bool> checkBoxSelection = false;
 	bool confirmCloseTabs = false;
 	ValueWrapper<bool> synchronizeTreeview = true;
-	ValueWrapper<bool> displayWindowVertical = false;
+	ValueWrapper<bool> displayWindowVertical = true;
 	bool goUpOnDoubleClick = true;
 
 	// Indicates whether container files (e.g. .7z, .cab, .rar, .zip) will be opened in Explorer++,
