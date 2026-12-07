@@ -29,6 +29,7 @@
 #include "ShellNavigationController.h"
 #include "ShellView.h"
 #include "AgeColumns.h"
+#include "ColumnWidths.h"
 #include "../Helper/CachedIcons.h"
 #include "../Helper/DragDropHelper.h"
 #include "../Helper/FileActionHandler.h"
@@ -155,6 +156,18 @@ LRESULT ShellBrowserImpl::ListViewProc(HWND hwnd, UINT uMsg, WPARAM wParam, LPAR
 		{
 		case HDN_ITEMCHANGED:
 			OnListViewHeaderItemChanged(reinterpret_cast<NMHEADER *>(lParam));
+			break;
+
+		// Custom: with locked column widths (columns.txt) dragging the dividers (and double clicking
+		// them to auto-size) is blocked in normal folders.
+		case HDN_BEGINTRACKW:
+		case HDN_BEGINTRACKA:
+		case HDN_DIVIDERDBLCLICKW:
+		case HDN_DIVIDERDBLCLICKA:
+			if (ColumnWidths::Get().IsLocked() && !m_directoryState.virtualFolder)
+			{
+				return TRUE;
+			}
 			break;
 
 		case HDN_BEGINDRAG:
@@ -1477,12 +1490,18 @@ void ShellBrowserImpl::StartDrag(int draggedItem, const POINT &startPoint)
 
 bool ShellBrowserImpl::CanAutoSizeColumns() const
 {
+	// Custom: not with locked column widths.
+	if (ColumnWidths::Get().IsLocked() && !m_directoryState.virtualFolder)
+	{
+		return false;
+	}
+
 	return m_folderSettings.viewMode == ViewMode::Details;
 }
 
 void ShellBrowserImpl::AutoSizeColumns()
 {
-	if (m_folderSettings.viewMode != ViewMode::Details)
+	if (!CanAutoSizeColumns())
 	{
 		return;
 	}

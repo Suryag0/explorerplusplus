@@ -181,6 +181,9 @@ void App::LoadSettings(std::vector<WindowStorageData> &windows)
 		appStorage->LoadConfig(m_config);
 	}
 
+	// Custom: the address bar starts hidden (Ctrl+L or Alt+D show it).
+	m_config.showAddressBar = false;
+
 	// Custom: no gridlines (the thin lines between the columns), whatever an older config says.
 	m_config.globalFolderSettings.showGridlines = false;
 
@@ -198,6 +201,22 @@ void App::LoadSettings(std::vector<WindowStorageData> &windows)
 	appStorage->LoadDialogStates();
 	appStorage->LoadDefaultColumns(m_config.globalFolderSettings.folderColumns);
 	appStorage->LoadFrequentLocations(&m_frequentLocationsModel);
+
+	// Custom: columns start from the defaults (Name, Type, Modified ago, Size) at every start, also for
+	// restored tabs. Widths come from columns.txt.
+	{
+		const std::vector<Column_t> defaultRealColumns(std::begin(REAL_FOLDER_DEFAULT_COLUMNS),
+			std::end(REAL_FOLDER_DEFAULT_COLUMNS));
+		m_config.globalFolderSettings.folderColumns.realFolderColumns = defaultRealColumns;
+
+		for (auto &window : windows)
+		{
+			for (auto &tab : window.tabs)
+			{
+				tab.columns.realFolderColumns = defaultRealColumns;
+			}
+		}
+	}
 
 	ValidateColumns(m_config.globalFolderSettings.folderColumns);
 }

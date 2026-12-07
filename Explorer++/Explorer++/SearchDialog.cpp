@@ -4,6 +4,7 @@
 
 #include "stdafx.h"
 #include "SearchDialog.h"
+#include "EverythingClient.h"
 #include "BrowserList.h"
 #include "BrowserWindow.h"
 #include "DialogConstants.h"
@@ -888,6 +889,89 @@ void Search::StartSearching()
 
 			return;
 		}
+	}
+
+	// Custom: use Everything for the search (fast; "bb sir" finds names containing both words, in
+	// any order, not case sensitive). It's skipped for regular expressions and attribute filters, and
+	// when Everything isn't running; then the normal search below is used.
+	if (!m_bUseRegularExpressions && m_dwAttributes == 0)
+	{
+		std::wstring directory = m_szBaseDirectory;
+
+		while (directory.size() > 3 && (directory.back() == L'\\' || directory.back() == L'/'))
+		{
+			directory.pop_back();
+		}
+
+		std::wstring query;
+
+		if (m_bSearchSubFolders)
+		{
+			query = L"\"" + directory + (directory.back() == L'\\' ? L"" : L"\\") + L"\" ";
+		}
+		else
+		{
+			query = L"parent:\"" + directory + L"\" ";
+		}
+
+		query += m_szSearchPattern;
+
+		auto everythingResults = EverythingClient::Search(query, 20000);
+
+		if (everythingResults)
+		{
+			SendMessage(m_hDlg, NSearchDialog::WM_APP_SEARCHCHANGEDDIRECTORY,
+				reinterpret_cast<WPARAM>(m_szBaseDirectory), 0);
+
+			for (const auto &result : *everythingResults)
+			{
+				bool stop = false;
+
+				EnterCriticalSection(&m_csStop);
+				stop = m_bStopSearching != FALSE;
+				LeaveCriticalSection(&m_csStop);
+
+				if (stop)
+				{
+					break;
+				}
+
+				unique_pidl_absolute pidl;
+				SHParseDisplayName(result.path.c_str(), nullptr, wil::out_param(pidl), 0, nullptr);
+
+				if (!pidl)
+				{
+					continue;
+				}
+
+				if (result.isFolder)
+				{
+					m_iFoldersFound++;
+				}
+				else
+				{
+					m_iFilesFound++;
+				}
+
+				PostMessage(m_hDlg, NSearchDialog::WM_APP_SEARCHITEMFOUND,
+					reinterpret_cast<WPARAM>(ILCloneFull(pidl.get())), 0);
+			}
+
+			SendMessage(m_hDlg, NSearchDialog::WM_APP_SEARCHFINISHED, 0,
+				MAKELPARAM(m_iFoldersFound, m_iFilesFound));
+
+			Release();
+			return;
+		}
+	}
+
+	// Custom: the normal search matches the whole file name, so a pattern without wildcards (like
+	// "bb sir") is treated as "*bb sir*".
+	if (!m_bUseRegularExpressions && lstrlen(m_szSearchPattern) != 0
+		&& wcspbrk(m_szSearchPattern, L"*?") == nullptr)
+	{
+		std::wstring wrapped = std::wstring(L"*") + m_szSearchPattern + L"*";
+		StringCchCopy(m_szSearchPattern, std::size(m_szSearchPattern), wrapped.c_str());
 	}
 
 	SearchDirectory(m_szBaseDirectory);

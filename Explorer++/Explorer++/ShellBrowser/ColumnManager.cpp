@@ -4,6 +4,7 @@
 
 #include "stdafx.h"
 #include "ShellBrowserImpl.h"
+#include "ColumnWidths.h"
 #include "ColumnDataRetrieval.h"
 #include "ColumnHelper.h"
 #include "Columns.h"
@@ -194,6 +195,15 @@ void ShellBrowserImpl::InsertColumn(ColumnType columnType, int columnIndex, int 
 	lvColumn.mask = LVCF_TEXT | LVCF_WIDTH;
 	lvColumn.pszText = columnName.data();
 	lvColumn.cx = width;
+
+	// Custom: fixed widths (columns.txt) for normal folders (not for This PC etc.).
+	if (!m_directoryState.virtualFolder)
+	{
+		if (auto fixedWidth = ColumnWidths::Get().GetWidth(columnType))
+		{
+			lvColumn.cx = *fixedWidth;
+		}
+	}
 
 	if (columnType == ColumnType::Size || columnType == ColumnType::RealSize
 		|| columnType == ColumnType::TotalSize || columnType == ColumnType::FreeSpace

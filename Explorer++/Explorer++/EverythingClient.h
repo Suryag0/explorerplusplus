@@ -12,6 +12,7 @@
 #include <cwchar>
 #include <mutex>
 #include <optional>
+#include <vector>
 #include <string>
 
 class EverythingClient
@@ -35,6 +36,20 @@ public:
 	static Result GetFolderSize(const std::wstring &folderPath)
 	{
 		return Get().QueryFolderSize(folderPath);
+	}
+
+	struct SearchResult
+	{
+		std::wstring path;
+		bool isFolder = false;
+	};
+
+	// Runs an Everything search. Returns nothing if Everything (or the dll) isn't available, so the
+	// caller can fall back to its own search.
+	static std::optional<std::vector<SearchResult>> Search(const std::wstring &query,
+		DWORD maxResults)
+	{
+		return Get().RunSearch(query, maxResults);
 	}
 
 	static std::wstring StatusText(Status status)
@@ -65,6 +80,8 @@ private:
 	using GetResultFileNameWFn = LPCWSTR(__stdcall *)(DWORD);
 	using GetResultPathWFn = LPCWSTR(__stdcall *)(DWORD);
 	using GetResultSizeFn = BOOL(__stdcall *)(DWORD, LARGE_INTEGER *);
+	using GetResultFullPathNameWFn = DWORD(__stdcall *)(DWORD, LPWSTR, DWORD);
+	using IsFolderResultFn = BOOL(__stdcall *)(DWORD);
 
 	static constexpr DWORD REQUEST_FILE_NAME = 0x00000001;
 	static constexpr DWORD REQUEST_PATH = 0x00000002;
@@ -102,12 +119,62 @@ private:
 			reinterpret_cast<GetResultPathWFn>(GetProcAddress(m_module, "Everything_GetResultPathW"));
 		m_getSize =
 			reinterpret_cast<GetResultSizeFn>(GetProcAddress(m_module, "Everything_GetResultSize"));
+		m_getFullPath = reinterpret_cast<GetResultFullPathNameWFn>(
+			GetProcAddress(m_module, "Everything_GetResultFullPathNameW"));
+		m_isFolder =
+			reinterpret_cast<IsFolderResultFn>(GetProcAddress(m_module, "Everything_IsFolderResult"));
 	}
 
 	bool IsLoaded() const
 	{
 		return m_module && m_setSearch && m_setRequestFlags && m_query && m_getNumResults
 			&& m_getFileName && m_getPath && m_getSize;
+	}
+
+	std::optional<std::vector<SearchResult>> RunSearch(const std::wstring &query, DWORD maxResults)
+	{
+		if (!IsLoaded() || !m_getFullPath || !m_isFolder)
+		{
+			return std::nullopt;
+		}
+
+		std::lock_guard<std::mutex> lock(m_mutex);
+
+		m_setSearch(query.c_str());
+		m_setRequestFlags(REQUEST_FILE_NAME | REQUEST_PATH);
+
+		if (m_setSort)
+		{
+			m_setSort(1); // Name, ascending.
+		}
+
+		if (m_setMax)
+		{
+			m_setMax(maxResults);
+		}
+
+		if (!m_query(TRUE))
+		{
+			return std::nullopt;
+		}
+
+		std::vector<SearchResult> results;
+		DWORD numResults = m_getNumResults();
+		results.reserve(numResults);
+
+		for (DWORD i = 0; i < numResults; i++)
+		{
+			wchar_t buffer[MAX_PATH * 2] = {};
+
+			if (m_getFullPath(i, buffer, static_cast<DWORD>(std::size(buffer))) == 0)
+			{
+				continue;
+			}
+
+			results.push_back({ buffer, m_isFolder(i) != FALSE });
+		}
+
+		return results;
 	}
 
 	Result QueryFolderSize(const std::wstring &folderPath)
@@ -195,5 +262,7 @@ private:
 	GetResultFileNameWFn m_getFileName = nullptr;
 	GetResultPathWFn m_getPath = nullptr;
 	GetResultSizeFn m_getSize = nullptr;
+	GetResultFullPathNameWFn m_getFullPath = nullptr;
+	IsFolderResultFn m_isFolder = nullptr;
 	std::mutex m_mutex;
 };

@@ -65,3 +65,8 @@ Har custom feature: kya kiya, kaunsi files badli/judi, aur kyun.
 ### V2
 - Ctrl+Shift+N: `NewFolderDialog.h`, `CustomCommandIds.h` (+ `DefaultAccelerators.cpp`, `AcceleratorMappings.h`, `MainWndSwitch.cpp`). Shift+Enter ke baad folder list manual reload hoti hai.
 - Right side preview pane: purana "display window" ab default vertical (right side) (`Config.h`), aur usme folder/selected folder size Everything se (`DisplayWindow.cpp`).
+
+### Round 5
+- Fixed column widths + default columns Name, Type, Modified ago, Size (`ColumnWidths.h`, `columns.txt`; `DefaultColumns.h`, `ColumnManager.cpp`, `ListView.cpp`, `App.cpp`).
+- Address bar hidden; Ctrl+L / Alt+D show it + select all, hides on focus loss (`AddressBarAutoHide.h`, `BrowserCommandController.cpp`, `AddressBarView.cpp`, `App.cpp`).
+- Ctrl+F search uses Everything (`SearchDialog.cpp`, `EverythingClient.h` `Search`); fallback = purane search with `*text*`.

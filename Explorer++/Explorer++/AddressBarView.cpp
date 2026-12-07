@@ -4,6 +4,7 @@
 
 #include "stdafx.h"
 #include "AddressBarView.h"
+#include "AddressBarAutoHide.h"
 #include "AddressBarViewDelegate.h"
 #include "TestHelper.h"
 #include "../Helper/DpiCompatibility.h"
@@ -78,6 +79,14 @@ LRESULT AddressBarView::EditSubclass(HWND hwnd, UINT msg, WPARAM wParam, LPARAM 
 		if (m_delegate)
 		{
 			m_delegate->OnFocused();
+		}
+		break;
+
+	// Custom: hide the address bar again (see AddressBarAutoHide.h).
+	case WM_KILLFOCUS:
+		if (AddressBarAutoHide::LostFocusCallback())
+		{
+			AddressBarAutoHide::LostFocusCallback()();
 		}
 		break;
 	}

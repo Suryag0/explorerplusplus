@@ -5,6 +5,7 @@
 #include "stdafx.h"
 #include "BrowserCommandController.h"
 #include "AboutDialog.h"
+#include "AddressBarAutoHide.h"
 #include "AddressBarView.h"
 #include "AppController.h"
 #include "AppInfo.h"
@@ -478,8 +479,17 @@ void BrowserCommandController::ExecuteCommand(int command, OpenFolderDisposition
 		break;
 
 	case IDA_ADDRESSBAR:
+	{
+		// Custom: the address bar is normally hidden. Show it, select all the text, and hide it
+		// again when it loses focus.
+		auto *config = m_config;
+		AddressBarAutoHide::LostFocusCallback() = [config] { config->showAddressBar = false; };
+
+		m_config->showAddressBar = true;
 		m_browser->GetView()->GetAddressBarView()->Focus();
-		break;
+		m_browser->GetView()->GetAddressBarView()->SelectAllText();
+	}
+	break;
 
 	case IDA_COMBODROPDOWN:
 		m_browser->GetView()->GetAddressBarView()->ShowDropDown();

@@ -11,8 +11,9 @@ static const int DEFAULT_COLUMN_WIDTH = 150;
 static const Column_t REAL_FOLDER_DEFAULT_COLUMNS[] = {
 	{ ColumnType::Name, TRUE, DEFAULT_COLUMN_WIDTH },
 	{ ColumnType::Type, TRUE, DEFAULT_COLUMN_WIDTH },
+	{ ColumnType::ModifiedAgo, TRUE, DEFAULT_COLUMN_WIDTH },
 	{ ColumnType::Size, TRUE, DEFAULT_COLUMN_WIDTH },
-	{ ColumnType::DateModified, TRUE, DEFAULT_COLUMN_WIDTH },
+	{ ColumnType::DateModified, FALSE, DEFAULT_COLUMN_WIDTH },
 	{ ColumnType::Attributes, FALSE, DEFAULT_COLUMN_WIDTH },
 	{ ColumnType::RealSize, FALSE, DEFAULT_COLUMN_WIDTH },
 	{ ColumnType::ShortName, FALSE, DEFAULT_COLUMN_WIDTH },
@@ -27,7 +28,6 @@ static const Column_t REAL_FOLDER_DEFAULT_COLUMNS[] = {
 	{ ColumnType::Extension, FALSE, DEFAULT_COLUMN_WIDTH },
 	{ ColumnType::Created, FALSE, DEFAULT_COLUMN_WIDTH },
 	{ ColumnType::Accessed, FALSE, DEFAULT_COLUMN_WIDTH },
-	{ ColumnType::ModifiedAgo, TRUE, DEFAULT_COLUMN_WIDTH },
 	{ ColumnType::AccessedAgo, FALSE, DEFAULT_COLUMN_WIDTH },
 	{ ColumnType::Title, FALSE, DEFAULT_COLUMN_WIDTH },
 	{ ColumnType::Subject, FALSE, DEFAULT_COLUMN_WIDTH },
