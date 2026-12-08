@@ -460,12 +460,6 @@ void Explorerplusplus::UpdateLayout()
 
 		stripWidth = columnsStrip->GetDesiredWidth(areaWidth - pinnedListWidth,
 			GetActiveShellBrowserImpl()->GetDirectoryPath(), activeList);
-
-		if (stripWidth == 0)
-		{
-			// Nothing to show on the left (This PC, network, ...): the list simply fills the area.
-			pinnedListWidth = areaWidth;
-		}
 	}
 
 	for (auto &tab : GetActivePane()->GetTabBar()->GetAllTabs() | boost::adaptors::map_values)
@@ -498,10 +492,12 @@ void Explorerplusplus::UpdateLayout()
 		if (columnsStrip)
 		{
 			// The strip window fills everything left of the list; its columns are flush right.
-			int stripWindowWidth = (stripWidth > 0) ? listLeft - indentLeft : 0;
+			// This also holds for folders without parents (This PC, ...): the list stays on the
+			// right and the empty left part is just background.
+			int stripWindowWidth = m_config->showFolderColumns.get() ? listLeft - indentLeft : 0;
 			SetWindowPos(columnsStrip->GetHWND(), nullptr, indentLeft, indentTop, stripWindowWidth,
 				height,
-				SWP_NOZORDER | (stripWidth > 0 ? SWP_SHOWWINDOW : SWP_HIDEWINDOW));
+				SWP_NOZORDER | (stripWindowWidth > 0 ? SWP_SHOWWINDOW : SWP_HIDEWINDOW));
 			columnsStrip->LayoutChildren();
 		}
 

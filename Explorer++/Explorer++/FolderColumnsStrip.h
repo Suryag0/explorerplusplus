@@ -295,6 +295,7 @@ public:
 		if (levels == 0)
 		{
 			m_fullCount = 0;
+			m_contentWidth = 0;
 			return 0;
 		}
 
