@@ -18,6 +18,7 @@
 #include "Config.h"
 #include "NavigationHelper.h"
 #include "ThemeManager.h"
+#include "WindowThemeManager.h"
 #include "ShellBrowser/NavigateParams.h"
 #include "ShellBrowser/NavigationEvents.h"
 #include "ShellBrowser/ShellBrowser.h"
@@ -30,6 +31,7 @@
 #include <uxtheme.h>
 #include <windowsx.h>
 #include <algorithm>
+#include <cmath>
 #include <cwctype>
 #include <functional>
 #include <memory>
@@ -296,19 +298,51 @@ public:
 			return 0;
 		}
 
-		int columnWidth = Scale(COLUMN_WIDTH);
 		int stripWidth = Scale(STRIP_WIDTH);
+
+		// The newest parent is as wide as the Name column of the open folder (columns.txt); every
+		// older one is a bit narrower than the one after it.
+		int nameWidth = Scale(COLUMN_WIDTH);
+
+		if (m_mainList && IsWindow(m_mainList))
+		{
+			int mainNameWidth = ListView_GetColumnWidth(m_mainList, 0);
+
+			if (mainNameWidth >= Scale(100))
+			{
+				nameWidth = mainNameWidth;
+			}
+		}
+
+		int minWidth = Scale(120);
+
+		for (int i = 0; i < levels; i++)
+		{
+			double factor = std::pow(NARROWING_FACTOR, levels - 1 - i);
+			m_levels[i].columnWidth = std::max(minWidth, static_cast<int>(nameWidth * factor));
+		}
+
+		auto totalFor = [&](int fullColumns)
+		{
+			int total = (levels - fullColumns) * stripWidth;
+
+			for (int i = levels - fullColumns; i < levels; i++)
+			{
+				total += m_levels[i].columnWidth;
+			}
+
+			return total;
+		};
 
 		int full = levels;
 
-		while (full > 0 && (levels - full) * stripWidth + full * columnWidth > maxWidth)
+		while (full > 0 && totalFor(full) > maxWidth)
 		{
 			full--;
 		}
 
 		m_fullCount = full;
-		int width = (levels - full) * stripWidth + full * columnWidth;
-		m_contentWidth = std::min(width, std::max(maxWidth, 0));
+		m_contentWidth = std::min(totalFor(full), std::max(maxWidth, 0));
 
 		return m_contentWidth;
 	}
@@ -329,7 +363,7 @@ public:
 				const RECT &rect = m_levels[i].rect;
 				SetWindowPos(list, nullptr, rect.left, rect.top, rect.right - rect.left - 1,
 					rect.bottom - rect.top, SWP_NOZORDER | SWP_SHOWWINDOW);
-				ListView_SetColumnWidth(list, 0, LVSCW_AUTOSIZE_USEHEADER);
+				FitColumn(list);
 			}
 			else
 			{
@@ -342,6 +376,8 @@ public:
 
 private:
 	static constexpr int COLUMN_WIDTH = 230;
+	// Every parent column is this much of the width of the column on its right (0.85 = 15% narrower).
+	static constexpr double NARROWING_FACTOR = 0.85;
 	static constexpr int STRIP_WIDTH = 26;
 
 	using Entry = FolderColumnsStripInternal::Entry;
@@ -356,12 +392,14 @@ private:
 		int highlightIndex = -1;
 		RECT rect = {};
 		bool isStrip = false;
+		int columnWidth = 0;
 	};
 
 	FolderColumnsStrip(BrowserWindow *browser, AppServices *appServices,
 		std::function<void()> layoutRequested) :
 		m_browser(browser),
 		m_themeManager(appServices->GetThemeManager()),
+		m_appServices(appServices),
 		m_layoutRequested(std::move(layoutRequested))
 	{
 		m_connections.push_back(appServices->GetNavigationEvents()->AddCommittedObserver(
@@ -566,27 +604,39 @@ private:
 
 	void ApplyLook(HWND list)
 	{
-		int luminance = (GetRValue(m_lastBackground) * 299 + GetGValue(m_lastBackground) * 587
-							+ GetBValue(m_lastBackground) * 114)
-			/ 1000;
-
-		SetWindowTheme(list, luminance < 128 ? L"ItemsView" : L"Explorer", nullptr);
-
 		HWND header = ListView_GetHeader(list);
 
 		if (header)
 		{
-			// Dark header like the main list's; the width of this column is not user-resizable.
-			SetWindowTheme(header, L"ItemsView", nullptr);
+			// The width of the column is not user-resizable.
 			SetWindowLongPtrW(header, GWL_STYLE,
 				GetWindowLongPtrW(header, GWL_STYLE) | HDS_NOSIZING);
 		}
+
 		SendMessageW(list, WM_SETFONT, reinterpret_cast<WPARAM>(m_lastFont), TRUE);
 		SendMessageW(list, LVM_SETIMAGELIST, LVSIL_SMALL, reinterpret_cast<LPARAM>(m_lastImageList));
 		ListView_SetBkColor(list, m_lastBackground);
 		ListView_SetTextBkColor(list, m_lastBackground);
 		ListView_SetTextColor(list, m_lastText);
-		ListView_SetColumnWidth(list, 0, LVSCW_AUTOSIZE_USEHEADER);
+		FitColumn(list);
+	}
+
+	// The single column always has exactly the width of the list: no sideways scrolling, so only
+	// up / down scrolling is possible.
+	void FitColumn(HWND list)
+	{
+		for (int attempt = 0; attempt < 2; attempt++)
+		{
+			RECT client;
+			GetClientRect(list, &client);
+
+			if (client.right > 0 && ListView_GetColumnWidth(list, 0) != client.right)
+			{
+				ListView_SetColumnWidth(list, 0, client.right);
+			}
+
+			ShowScrollBar(list, SB_HORZ, FALSE);
+		}
 	}
 
 	HWND EnsureList(size_t index)
@@ -611,6 +661,12 @@ private:
 			column.cx = Scale(COLUMN_WIDTH);
 			column.pszText = headerText;
 			SendMessageW(list, LVM_INSERTCOLUMNW, 0, reinterpret_cast<LPARAM>(&column));
+
+			// Dark / light theme (header, scroll bars, ...) exactly like the main list.
+			if (auto *windowThemeManager = m_appServices->GetWindowThemeManager())
+			{
+				windowThemeManager->ApplyThemeToWindowAndChildren(list);
+			}
 
 			m_lists.push_back(list);
 			ApplyLook(list);
@@ -834,7 +890,7 @@ private:
 			ListView_EnsureVisible(list, level.highlightIndex, FALSE);
 		}
 
-		ListView_SetColumnWidth(list, 0, LVSCW_AUTOSIZE_USEHEADER);
+		FitColumn(list);
 		InvalidateRect(m_hwnd, nullptr, FALSE);
 	}
 
@@ -842,7 +898,6 @@ private:
 
 	void ComputeRects(const RECT &client)
 	{
-		int columnWidth = Scale(COLUMN_WIDTH);
 		int stripWidth = Scale(STRIP_WIDTH);
 		int levels = static_cast<int>(m_levels.size());
 
@@ -853,7 +908,7 @@ private:
 		for (int i = 0; i < levels; i++)
 		{
 			bool isStrip = i < levels - m_fullCount;
-			int width = isStrip ? stripWidth : columnWidth;
+			int width = isStrip ? stripWidth : m_levels[i].columnWidth;
 			m_levels[i].isStrip = isStrip;
 			m_levels[i].rect = { x, 0, x + width, client.bottom };
 			x += width;
@@ -1062,6 +1117,7 @@ private:
 	HWND m_mainList = nullptr;
 	BrowserWindow *const m_browser;
 	const ThemeManager *const m_themeManager;
+	AppServices *const m_appServices;
 	std::function<void()> m_layoutRequested;
 	std::vector<boost::signals2::scoped_connection> m_connections;
 
