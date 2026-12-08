@@ -440,7 +440,7 @@ void Explorerplusplus::UpdateLayout()
 	int areaWidth = mainWindowWidth - indentLeft - indentRight;
 	int pinnedListWidth = areaWidth;
 
-	if (columnsStrip)
+	if (columnsStrip && m_config->showFolderColumns.get())
 	{
 		HWND activeList = GetActiveShellBrowserImpl()->GetListView();
 		int columnsWidth = 0;

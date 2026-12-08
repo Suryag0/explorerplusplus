@@ -70,3 +70,9 @@ Har custom feature: kya kiya, kaunsi files badli/judi, aur kyun.
 - Fixed column widths + default columns Name, Type, Modified ago, Size (`ColumnWidths.h`, `columns.txt`; `DefaultColumns.h`, `ColumnManager.cpp`, `ListView.cpp`, `App.cpp`).
 - Address bar hidden; Ctrl+L / Alt+D show it + select all, hides on focus loss (`AddressBarAutoHide.h`, `BrowserCommandController.cpp`, `AddressBarView.cpp`, `App.cpp`).
 - Ctrl+F search uses Everything (`SearchDialog.cpp`, `EverythingClient.h` `Search`); fallback = purane search with `*text*`.
+
+### V3 - folder columns
+- Parent folders as name-only columns left of the open folder's list; the open list is pinned right with its fixed column widths; newest parent = Name column width (`columns.txt`), older ones 15% narrower each, then thin vertical strips (`FolderColumnsStrip.h`; `MsgHandler.cpp` layout, `Explorer++.cpp`, `TabHandler.cpp` re-layout on tab switch).
+- Options > Appearance checkbox "Show parent folders as columns on the left" (`Config.h` `showFolderColumns`, `ConfigXmlStorage.cpp`, `AppearanceOptionsPage.cpp`, `Explorer++.rc`, `resource.h` `IDC_OPTIONS_FOLDER_COLUMNS`). Unchecked = only the open folder, like before.
+- "Always open in new tab" forced off (`App.cpp`). Size label "B" instead of "bytes" (`StringHelper.cpp`).
+- `get_build.py` (project root) downloads the latest build into `explorerpp_custom_x64`.

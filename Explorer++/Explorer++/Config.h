@@ -51,6 +51,8 @@ struct Config
 	bool treeViewAutoExpandSelected = false;
 	ValueWrapper<bool> showTaskbarThumbnails = false;
 	ValueWrapper<bool> useFullRowSelect = true;
+	// Custom (V3): parent folders as name-only columns on the left of the open folder.
+	ValueWrapper<bool> showFolderColumns = true;
 	bool showFilePreviews = true;
 	bool allowMultipleInstances = true;
 	bool doubleClickTabClose = true;

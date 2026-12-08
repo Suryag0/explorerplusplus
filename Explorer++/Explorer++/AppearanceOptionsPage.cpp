@@ -78,6 +78,9 @@ void AppearanceOptionsPage::InitializeControls()
 
 	AddItemsToComboBox(GetDlgItem(GetDialog(), IDC_OPTIONS_THEME), themeItems,
 		static_cast<int>(m_config->theme.get()));
+
+	CheckDlgButton(GetDialog(), IDC_OPTIONS_FOLDER_COLUMNS,
+		m_config->showFolderColumns.get() ? BST_CHECKED : BST_UNCHECKED);
 }
 
 std::wstring AppearanceOptionsPage::GetIconSetText(IconSet iconSet)
@@ -118,6 +121,12 @@ void AppearanceOptionsPage::OnCommand(WPARAM wParam, LPARAM lParam)
 {
 	UNREFERENCED_PARAMETER(lParam);
 
+	if (LOWORD(wParam) == IDC_OPTIONS_FOLDER_COLUMNS && HIWORD(wParam) == BN_CLICKED)
+	{
+		m_settingChangedCallback();
+		return;
+	}
+
 	if (HIWORD(wParam) != 0)
 	{
 		switch (HIWORD(wParam))
@@ -146,4 +155,7 @@ void AppearanceOptionsPage::SaveSettings()
 	auto theme = magic_enum::enum_cast<Theme>(themeItemData);
 	CHECK(theme);
 	m_config->theme = *theme;
+
+	m_config->showFolderColumns =
+		(IsDlgButtonChecked(GetDialog(), IDC_OPTIONS_FOLDER_COLUMNS) == BST_CHECKED);
 }

@@ -88,6 +88,8 @@ void Explorerplusplus::SetUpLayoutConfigListeners()
 		m_config->showStatusBar.addObserver(std::bind(&Explorerplusplus::UpdateLayout, this)));
 	m_connections.push_back(
 		m_config->showFolders.addObserver(std::bind(&Explorerplusplus::UpdateLayout, this)));
+	m_connections.push_back(m_config->showFolderColumns.addObserver(
+		std::bind(&Explorerplusplus::UpdateLayout, this)));
 	m_connections.push_back(
 		m_config->showDisplayWindow.addObserver(std::bind(&Explorerplusplus::UpdateLayout, this)));
 	m_connections.push_back(m_config->displayWindowVertical.addObserver(
