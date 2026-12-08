@@ -153,6 +153,9 @@ void Explorerplusplus::OnTabSelected(const Tab &tab, const Tab *optPreviousTab)
 	HWND activeListView = tab.GetShellBrowserImpl()->GetListView();
 	ShowWindow(activeListView, SW_SHOW);
 	SetFocus(activeListView);
+
+	// Custom (V3): the folder columns on the left belong to the selected tab, so lay out again.
+	ScheduleUpdateLayout(m_weakPtrFactory.GetWeakPtr(), m_appServices->GetRuntime());
 }
 
 void Explorerplusplus::ShowTabBar()

@@ -184,6 +184,10 @@ void App::LoadSettings(std::vector<WindowStorageData> &windows)
 	// Custom: the address bar starts hidden (Ctrl+L or Alt+D show it).
 	m_config.showAddressBar = false;
 
+	// Custom: folders open in the same tab (the "always open in new tab" option is not used).
+	m_config.alwaysOpenNewTab = false;
+	m_config.openNewTabNextToCurrent = false;
+
 	// Custom: no gridlines (the thin lines between the columns), whatever an older config says.
 	m_config.globalFolderSettings.showGridlines = false;
 

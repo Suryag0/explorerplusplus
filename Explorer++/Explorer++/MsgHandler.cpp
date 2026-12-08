@@ -433,17 +433,39 @@ void Explorerplusplus::UpdateLayout()
 
 	/* <---- ALL listview windows ----> */
 
-	// Custom (V3): width of the folder columns strip. The file list always keeps at least ~560px.
+	// Custom (V3): the open folder's list is pinned to the right and is only as wide as its
+	// columns. The folder columns strip (parents) is right next to it, on its left.
 	auto *columnsStrip = FolderColumnsStrip::Get();
 	int stripWidth = 0;
+	int areaWidth = mainWindowWidth - indentLeft - indentRight;
+	int pinnedListWidth = areaWidth;
 
 	if (columnsStrip)
 	{
-		int maxStripWidth = mainWindowWidth - indentLeft - indentRight
-			- dpiCompatibility.ScaleValue(m_hwnd, 560);
-		stripWidth = columnsStrip->GetDesiredWidth(maxStripWidth,
-			GetActiveShellBrowserImpl()->GetDirectoryPath(),
-			GetActiveShellBrowserImpl()->GetListView());
+		HWND activeList = GetActiveShellBrowserImpl()->GetListView();
+		int columnsWidth = 0;
+		int columnCount = Header_GetItemCount(ListView_GetHeader(activeList));
+
+		for (int i = 0; i < columnCount; i++)
+		{
+			columnsWidth += ListView_GetColumnWidth(activeList, i);
+		}
+
+		if (columnCount > 0 && columnsWidth > 0)
+		{
+			pinnedListWidth = std::min(areaWidth,
+				columnsWidth + GetSystemMetrics(SM_CXVSCROLL)
+					+ dpiCompatibility.ScaleValue(m_hwnd, 8));
+		}
+
+		stripWidth = columnsStrip->GetDesiredWidth(areaWidth - pinnedListWidth,
+			GetActiveShellBrowserImpl()->GetDirectoryPath(), activeList);
+
+		if (stripWidth == 0)
+		{
+			// Nothing to show on the left (This PC, network, ...): the list simply fills the area.
+			pinnedListWidth = areaWidth;
+		}
 	}
 
 	for (auto &tab : GetActivePane()->GetTabBar()->GetAllTabs() | boost::adaptors::map_values)
@@ -464,12 +486,13 @@ void Explorerplusplus::UpdateLayout()
 		}
 
 		// Custom (V3): the folder columns strip sits to the left of the file list.
-		int listLeft = indentLeft + stripWidth;
-		int listWidth = std::max(width - stripWidth, 0);
+		int listWidth = std::max(pinnedListWidth, 0);
+		int listLeft = indentLeft + width - listWidth;
 
 		if (columnsStrip)
 		{
-			SetWindowPos(columnsStrip->GetHWND(), nullptr, indentLeft, indentTop, stripWidth, height,
+			SetWindowPos(columnsStrip->GetHWND(), nullptr, listLeft - stripWidth, indentTop, stripWidth,
+				height,
 				SWP_NOZORDER | (stripWidth > 0 ? SWP_SHOWWINDOW : SWP_HIDEWINDOW));
 			columnsStrip->LayoutChildren();
 		}
