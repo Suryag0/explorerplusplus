@@ -54,6 +54,7 @@ struct Entry
 	std::wstring display;
 	std::wstring key; // Name used to build the path (for drives: "D:\")
 	bool isDir = false;
+	bool hidden = false; // hidden / system: drawn dimmed, like in the main list
 	int iconIndex = -1;
 };
 
@@ -90,6 +91,22 @@ inline int GetIconIndex(const std::wstring &path, DWORD attributes, bool useAttr
 	}
 
 	return -1;
+}
+
+// Files whose icon is inside the file (or the shortcut), not decided by the extension.
+inline bool HasOwnIcon(const std::wstring &name)
+{
+	size_t dot = name.find_last_of(L'.');
+
+	if (dot == std::wstring::npos)
+	{
+		return false;
+	}
+
+	std::wstring extension = Lower(name.substr(dot));
+	return extension == L".exe" || extension == L".lnk" || extension == L".ico"
+		|| extension == L".url" || extension == L".scr" || extension == L".msi"
+		|| extension == L".cur" || extension == L".ani";
 }
 
 // Runs on a worker thread.
@@ -171,15 +188,36 @@ inline void LoadEntries(LoadResult *result)
 		entry.display = name;
 		entry.key = name;
 		entry.isDir = (data.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY) != 0;
+		entry.hidden =
+			(data.dwFileAttributes & (FILE_ATTRIBUTE_HIDDEN | FILE_ATTRIBUTE_SYSTEM)) != 0;
+
+		std::wstring fullPath = result->path;
+
+		if (fullPath.back() != SEP)
+		{
+			fullPath += SEP;
+		}
+
+		fullPath += name;
 
 		if (entry.isDir)
 		{
-			if (folderIcon < 0)
-			{
-				folderIcon = GetIconIndex(L"folder", FILE_ATTRIBUTE_DIRECTORY, true);
-			}
+			// Folders can have their own icon (Dropbox, desktop.ini, ...), so ask the shell.
+			entry.iconIndex = GetIconIndex(fullPath, 0, false);
 
-			entry.iconIndex = folderIcon;
+			if (entry.iconIndex < 0)
+			{
+				if (folderIcon < 0)
+				{
+					folderIcon = GetIconIndex(L"folder", FILE_ATTRIBUTE_DIRECTORY, true);
+				}
+
+				entry.iconIndex = folderIcon;
+			}
+		}
+		else if (HasOwnIcon(name))
+		{
+			entry.iconIndex = GetIconIndex(fullPath, 0, false);
 		}
 		else
 		{
@@ -915,6 +953,31 @@ private:
 			}
 
 			return 0;
+		}
+
+		case NM_CUSTOMDRAW:
+		{
+			auto *draw = reinterpret_cast<NMLVCUSTOMDRAW *>(header);
+
+			if (draw->nmcd.dwDrawStage == CDDS_PREPAINT)
+			{
+				return CDRF_NOTIFYITEMDRAW;
+			}
+
+			if (draw->nmcd.dwDrawStage == CDDS_ITEMPREPAINT)
+			{
+				size_t item = draw->nmcd.dwItemSpec;
+
+				if (item < level.entries.size() && level.entries[item].hidden)
+				{
+					// Hidden / system items are dimmed (half way between text and background).
+					draw->clrText = RGB((GetRValue(m_lastText) + GetRValue(m_lastBackground)) / 2,
+						(GetGValue(m_lastText) + GetGValue(m_lastBackground)) / 2,
+						(GetBValue(m_lastText) + GetBValue(m_lastBackground)) / 2);
+				}
+			}
+
+			return CDRF_DODEFAULT;
 		}
 
 		case NM_CLICK:

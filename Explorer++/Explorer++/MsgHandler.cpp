@@ -476,6 +476,12 @@ void Explorerplusplus::UpdateLayout()
 		{
 			showFlags |= SWP_SHOWWINDOW;
 		}
+		else
+		{
+			// Custom (V3): the file lists are no longer all in the same place, so the lists of the
+			// other tabs must really be hidden.
+			showFlags |= SWP_HIDEWINDOW;
+		}
 
 		int width = mainWindowWidth - indentLeft - indentRight;
 		int height = mainWindowHeight - indentBottom - indentTop;
