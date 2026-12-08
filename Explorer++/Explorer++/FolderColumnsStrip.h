@@ -331,7 +331,7 @@ private:
 
 		// Font zoom / font change: look again at the main list (after its own font has been set).
 		m_connections.push_back(appServices->GetConfig()->mainFont.addObserver(
-			[this]()
+			[this](auto &&...)
 			{
 				if (m_hwnd)
 				{
