@@ -77,7 +77,7 @@ inline int GetIconIndex(const std::wstring &path, DWORD attributes, bool useAttr
 
 	if (SHGetFileInfoW(path.c_str(), attributes, &info, sizeof(info), flags))
 	{
-		return info.iSysImageIndex;
+		return info.iIcon;
 	}
 
 	return -1;
@@ -258,6 +258,8 @@ private:
 	static constexpr int COLUMN_WIDTH = 230;
 	static constexpr int STRIP_WIDTH = 26;
 	static constexpr int ROW_HEIGHT = 26;
+
+	using Entry = FolderColumnsStripInternal::Entry;
 
 	struct Level
 	{
@@ -811,7 +813,7 @@ private:
 
 		int x = level.rect.left + (level.rect.right - level.rect.left - size.cy) / 2;
 		int y = std::min(static_cast<int>(level.rect.bottom) - 8,
-			static_cast<int>(level.rect.top) + 12 + size.cx);
+			static_cast<int>(level.rect.top) + 12 + static_cast<int>(size.cx));
 
 		TextOutW(dc, x, y, level.title.c_str(), static_cast<int>(level.title.size()));
 		SelectObject(dc, oldFont);
@@ -980,7 +982,7 @@ private:
 		}
 		else
 		{
-			target = FolderColumnsStripInternal::JoinPath(level.path, level.entries[row].key);
+			target = JoinPath(level.path, level.entries[row].key);
 		}
 
 		m_browser->OpenItem(target, disposition);
