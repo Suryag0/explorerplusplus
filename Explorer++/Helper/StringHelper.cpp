@@ -13,7 +13,7 @@ BOOL CheckWildcardMatchInternal(const TCHAR *szWildcard, const TCHAR *szString,
 
 std::wstring FormatSizeString(uint64_t size, SizeDisplayFormat sizeDisplayFormat)
 {
-	static const TCHAR *SIZE_STRINGS[] = { _T("bytes"), _T("KB"), _T("MB"), _T("GB"), _T("TB"),
+	static const TCHAR *SIZE_STRINGS[] = { _T("B"), _T("KB"), _T("MB"), _T("GB"), _T("TB"),
 		_T("PB") };
 
 	auto sizeAsDouble = static_cast<double>(size);
