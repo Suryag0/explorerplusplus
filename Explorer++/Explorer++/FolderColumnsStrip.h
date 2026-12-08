@@ -15,6 +15,7 @@
 #include "AppServices.h"
 #include "BrowserWindow.h"
 #include "ColorProvider.h"
+#include "FolderViewMemory.h"
 #include "Config.h"
 #include "NavigationHelper.h"
 #include "ThemeManager.h"
@@ -28,6 +29,7 @@
 #include <boost/signals2.hpp>
 #include <commctrl.h>
 #include <shellapi.h>
+#include <shlwapi.h>
 #include <uxtheme.h>
 #include <windowsx.h>
 #include <algorithm>
@@ -58,6 +60,23 @@ struct Entry
 	bool isDir = false;
 	bool hidden = false; // hidden / system: drawn dimmed, like in the main list
 	int iconIndex = -1;
+
+	// What the sort orders need.
+	unsigned long long size = 0;
+	FILETIME modified = {};
+	FILETIME created = {};
+	FILETIME accessed = {};
+	std::wstring extension;
+};
+
+// How a folder is sorted: the same rules as the file list (the sort the user chose for that folder,
+// natural order, folders first unless files and folders are mixed).
+struct SortParams
+{
+	int sortMode = 1; // SortMode::Name
+	bool descending = false;
+	bool natural = true;
+	bool mixed = false;
 };
 
 using EntryList = std::vector<Entry>;
@@ -68,6 +87,7 @@ struct LoadResult
 	unsigned generation = 0;
 	int level = 0;
 	std::wstring path; // empty = This PC (drives)
+	SortParams sort;
 	EntryList entries;
 };
 
@@ -93,6 +113,56 @@ inline int GetIconIndex(const std::wstring &path, DWORD attributes, bool useAttr
 	}
 
 	return -1;
+}
+
+inline int CompareNames(const std::wstring &a, const std::wstring &b, bool natural)
+{
+	return natural ? StrCmpLogicalW(a.c_str(), b.c_str()) : lstrcmpiW(a.c_str(), b.c_str());
+}
+
+// < 0: a before b. The direction of the folder's sort is applied here; ties are ordered by name.
+inline int CompareEntries(const Entry &a, const Entry &b, const SortParams &sort)
+{
+	int result = 0;
+
+	switch (static_cast<SortMode>(sort.sortMode))
+	{
+	case SortMode::DateModified:
+		result = CompareFileTime(&a.modified, &b.modified);
+		break;
+
+	case SortMode::Created:
+		result = CompareFileTime(&a.created, &b.created);
+		break;
+
+	case SortMode::Accessed:
+		result = CompareFileTime(&a.accessed, &b.accessed);
+		break;
+
+	case SortMode::Size:
+	case SortMode::RealSize:
+		// The size of a folder isn't known here (it counts as 0), so folders stay in name order.
+		result = (a.size < b.size) ? -1 : (a.size > b.size) ? 1 : 0;
+		break;
+
+	case SortMode::Type:
+	case SortMode::Extension:
+		// (A folder has no extension.)
+		result = CompareNames(a.extension, b.extension, sort.natural);
+		break;
+
+	default:
+		result = CompareNames(a.display, b.display, sort.natural);
+		break;
+	}
+
+	if (result != 0)
+	{
+		return sort.descending ? -result : result;
+	}
+
+	// Same value: by name, always ascending (like the file list).
+	return CompareNames(a.display, b.display, sort.natural);
 }
 
 // Files whose icon is inside the file (or the shortcut), not decided by the extension.
@@ -192,6 +262,20 @@ inline void LoadEntries(LoadResult *result)
 		entry.isDir = (data.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY) != 0;
 		entry.hidden =
 			(data.dwFileAttributes & (FILE_ATTRIBUTE_HIDDEN | FILE_ATTRIBUTE_SYSTEM)) != 0;
+		entry.size = (static_cast<unsigned long long>(data.nFileSizeHigh) << 32) | data.nFileSizeLow;
+		entry.modified = data.ftLastWriteTime;
+		entry.created = data.ftCreationTime;
+		entry.accessed = data.ftLastAccessTime;
+
+		if (!entry.isDir)
+		{
+			size_t dot = name.find_last_of(L'.');
+
+			if (dot != std::wstring::npos)
+			{
+				entry.extension = Lower(name.substr(dot));
+			}
+		}
 
 		std::wstring fullPath = result->path;
 
@@ -232,16 +316,18 @@ inline void LoadEntries(LoadResult *result)
 
 	FindClose(find);
 
-	std::sort(result->entries.begin(), result->entries.end(),
-		[](const Entry &a, const Entry &b)
+	const SortParams &sort = result->sort;
+
+	std::stable_sort(result->entries.begin(), result->entries.end(),
+		[&sort](const Entry &a, const Entry &b)
 		{
-			if (a.isDir != b.isDir)
+			// Folders first (unless files and folders are mixed), whatever the direction.
+			if (!sort.mixed && a.isDir != b.isDir)
 			{
 				return a.isDir;
 			}
 
-			return CompareStringOrdinal(a.display.c_str(), -1, b.display.c_str(), -1, TRUE)
-				== CSTR_LESS_THAN;
+			return CompareEntries(a, b, sort) < 0;
 		});
 }
 
@@ -829,6 +915,20 @@ private:
 		result->generation = m_generation;
 		result->level = level;
 		result->path = m_levels[level].path;
+
+		// The sort the user chose for this folder (Name, ascending if it was never changed).
+		if (!result->path.empty())
+		{
+			if (auto remembered = FolderViewMemory::Get().Find(result->path))
+			{
+				result->sort.sortMode = static_cast<int>(remembered->sortMode);
+				result->sort.descending = (remembered->sortDirection == SortDirection::Descending);
+			}
+		}
+
+		const auto &folderSettings = m_appServices->GetConfig()->globalFolderSettings;
+		result->sort.natural = folderSettings.useNaturalSortOrder;
+		result->sort.mixed = folderSettings.displayMixedFilesAndFolders;
 
 		try
 		{
