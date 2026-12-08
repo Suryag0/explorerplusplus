@@ -441,7 +441,9 @@ void Explorerplusplus::UpdateLayout()
 	{
 		int maxStripWidth = mainWindowWidth - indentLeft - indentRight
 			- dpiCompatibility.ScaleValue(m_hwnd, 560);
-		stripWidth = columnsStrip->GetDesiredWidth(maxStripWidth);
+		stripWidth = columnsStrip->GetDesiredWidth(maxStripWidth,
+			GetActiveShellBrowserImpl()->GetDirectoryPath(),
+			GetActiveShellBrowserImpl()->GetListView());
 	}
 
 	for (auto &tab : GetActivePane()->GetTabBar()->GetAllTabs() | boost::adaptors::map_values)
@@ -469,6 +471,7 @@ void Explorerplusplus::UpdateLayout()
 		{
 			SetWindowPos(columnsStrip->GetHWND(), nullptr, indentLeft, indentTop, stripWidth, height,
 				SWP_NOZORDER | (stripWidth > 0 ? SWP_SHOWWINDOW : SWP_HIDEWINDOW));
+			columnsStrip->LayoutChildren();
 		}
 
 		SetWindowPos(tab->GetShellBrowserImpl()->GetListView(), NULL, listLeft, indentTop, listWidth,

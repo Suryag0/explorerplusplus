@@ -3,24 +3,31 @@
 // For the folder that is open, every parent folder is shown as a column that has only the names of
 // the folders + files inside it (the folder we came from is highlighted). The newest parents are
 // full columns, older ones are thin vertical strips with only the folder name. Clicking a name opens
-// it. The folder that is open is the normal file list on the right (with Name / Type / Modified ago /
-// Size).
+// it (in the same tab). The folder that is open is the normal file list on the right.
 //
-// Header-only on purpose (no vcxproj change -> fewer upstream merge conflicts). Folder contents are
-// read on a background thread, so the UI never waits for the disk.
+// Every full column is a real list view that takes the font, icons and colors of the main file
+// list, so it looks the same (and follows font zoom). Header-only on purpose (no vcxproj change ->
+// fewer upstream merge conflicts). Folder contents are read on a background thread, so the UI never
+// waits for the disk.
 
 #pragma once
 
 #include "AppServices.h"
 #include "BrowserWindow.h"
 #include "ColorProvider.h"
-#include "ThemeManager.h"
+#include "Config.h"
 #include "NavigationHelper.h"
+#include "ThemeManager.h"
+#include "ShellBrowser/NavigateParams.h"
 #include "ShellBrowser/NavigationEvents.h"
 #include "ShellBrowser/ShellBrowser.h"
+#include "ShellBrowser/ShellNavigationController.h"
+#include "../Helper/Pidl.h"
+#include "../Helper/ShellHelper.h"
 #include <boost/signals2.hpp>
 #include <commctrl.h>
 #include <shellapi.h>
+#include <uxtheme.h>
 #include <windowsx.h>
 #include <algorithm>
 #include <cwctype>
@@ -35,7 +42,9 @@ namespace FolderColumnsStripInternal
 
 inline constexpr wchar_t CLASS_NAME[] = L"Explorer++FolderColumnsStrip";
 inline constexpr UINT WM_LEVEL_LOADED = WM_APP + 41;
+inline constexpr UINT WM_RESYNC = WM_APP + 42;
 inline constexpr wchar_t THIS_PC_PATH[] = L"::{20D04FE0-3AEA-1069-A2D8-08002B30309D}";
+inline constexpr UINT_PTR LIST_ID_BASE = 5000;
 
 // The path separator, written as a number so no tool can eat a backslash.
 inline constexpr wchar_t SEP = static_cast<wchar_t>(92);
@@ -209,8 +218,8 @@ public:
 
 		auto *strip = new FolderColumnsStrip(browser, appServices, std::move(layoutRequested));
 		strip->m_hwnd = CreateWindowExW(0, FolderColumnsStripInternal::CLASS_NAME, L"",
-			WS_CHILD | WS_CLIPSIBLINGS, 0, 0, 10, 10, parent, nullptr, GetModuleHandle(nullptr),
-			strip);
+			WS_CHILD | WS_CLIPSIBLINGS | WS_CLIPCHILDREN, 0, 0, 10, 10, parent, nullptr,
+			GetModuleHandle(nullptr), strip);
 		s_instance = strip;
 		return strip->m_hwnd;
 	}
@@ -225,10 +234,21 @@ public:
 		return m_hwnd;
 	}
 
-	// Called by the main layout: how wide the strip wants to be, given the most it may use.
-	int GetDesiredWidth(int maxWidth)
+	// Called by the main layout. `currentPath` is the folder of the selected tab, `mainList` is that
+	// tab's file list (font, icons and colors are copied from it). Returns how wide the strip wants
+	// to be, given the most it may use.
+	int GetDesiredWidth(int maxWidth, const std::wstring &currentPath, HWND mainList)
 	{
-		EnsureCurrent();
+		m_mainList = mainList;
+
+		if (!m_haveCurrent || currentPath != m_currentPath)
+		{
+			m_haveCurrent = true;
+			m_currentPath = currentPath;
+			Rebuild(SplitPath(currentPath));
+		}
+
+		SyncLook();
 
 		int levels = static_cast<int>(m_levels.size());
 
@@ -254,10 +274,36 @@ public:
 		return std::min(width, std::max(maxWidth, 0));
 	}
 
+	// Called by the main layout after the strip window has been moved/resized.
+	void LayoutChildren()
+	{
+		RECT client;
+		GetClientRect(m_hwnd, &client);
+		ComputeRects(client);
+
+		for (size_t i = 0; i < m_lists.size(); i++)
+		{
+			HWND list = m_lists[i];
+
+			if (i < m_levels.size() && !m_levels[i].isStrip)
+			{
+				const RECT &rect = m_levels[i].rect;
+				SetWindowPos(list, nullptr, rect.left, rect.top, rect.right - rect.left - 1,
+					rect.bottom - rect.top, SWP_NOZORDER | SWP_SHOWWINDOW);
+				ListView_SetColumnWidth(list, 0, LVSCW_AUTOSIZE_USEHEADER);
+			}
+			else
+			{
+				ShowWindow(list, SW_HIDE);
+			}
+		}
+
+		InvalidateRect(m_hwnd, nullptr, FALSE);
+	}
+
 private:
 	static constexpr int COLUMN_WIDTH = 230;
 	static constexpr int STRIP_WIDTH = 26;
-	static constexpr int ROW_HEIGHT = 26;
 
 	using Entry = FolderColumnsStripInternal::Entry;
 
@@ -268,22 +314,9 @@ private:
 		std::wstring highlightKey;
 		FolderColumnsStripInternal::EntryList entries;
 		bool loaded = false;
-		int scrollY = 0;
 		int highlightIndex = -1;
 		RECT rect = {};
 		bool isStrip = false;
-	};
-
-	struct Colors
-	{
-		COLORREF background;
-		COLORREF separator;
-		COLORREF hover;
-		COLORREF text;
-		COLORREF dimText;
-		COLORREF selected;
-		COLORREF selectedOld;
-		COLORREF selectedText;
 	};
 
 	FolderColumnsStrip(BrowserWindow *browser, AppServices *appServices,
@@ -293,14 +326,18 @@ private:
 		m_layoutRequested(std::move(layoutRequested))
 	{
 		m_connections.push_back(appServices->GetNavigationEvents()->AddCommittedObserver(
-			[this](const NavigationRequest *)
-			{
-				if (m_layoutRequested)
-				{
-					m_layoutRequested();
-				}
-			},
+			[this](const NavigationRequest *) { RequestLayout(); },
 			NavigationEventScope::ForActiveShellBrowser(*browser)));
+
+		// Font zoom / font change: look again at the main list (after its own font has been set).
+		m_connections.push_back(appServices->GetConfig()->mainFont.addObserver(
+			[this]()
+			{
+				if (m_hwnd)
+				{
+					PostMessageW(m_hwnd, FolderColumnsStripInternal::WM_RESYNC, 0, 0);
+				}
+			}));
 	}
 
 	~FolderColumnsStrip()
@@ -310,14 +347,17 @@ private:
 			s_instance = nullptr;
 		}
 
-		if (m_font)
-		{
-			DeleteObject(m_font);
-		}
-
 		if (m_verticalFont)
 		{
 			DeleteObject(m_verticalFont);
+		}
+	}
+
+	void RequestLayout()
+	{
+		if (m_layoutRequested)
+		{
+			m_layoutRequested();
 		}
 	}
 
@@ -364,10 +404,6 @@ private:
 
 		switch (msg)
 		{
-		case WM_CREATE:
-			self->CreateFonts();
-			return 0;
-
 		case WM_ERASEBKGND:
 			return 1;
 
@@ -376,40 +412,31 @@ private:
 			return 0;
 
 		case WM_SIZE:
-			InvalidateRect(hwnd, nullptr, FALSE);
-			return 0;
-
-		case WM_MOUSEMOVE:
-			self->OnMouseMove(GET_X_LPARAM(lParam), GET_Y_LPARAM(lParam));
-			return 0;
-
-		case WM_MOUSELEAVE:
-			self->m_tracking = false;
-			self->SetHot(-1, -1);
+			self->LayoutChildren();
 			return 0;
 
 		case WM_LBUTTONUP:
-			self->OnClick(GET_X_LPARAM(lParam), GET_Y_LPARAM(lParam),
+			self->OnStripClick(GET_X_LPARAM(lParam), GET_Y_LPARAM(lParam),
 				(GetKeyState(VK_CONTROL) & 0x8000) ? OpenFolderDisposition::ForegroundTab
 												   : OpenFolderDisposition::CurrentTab);
 			return 0;
 
 		case WM_MBUTTONUP:
-			self->OnClick(GET_X_LPARAM(lParam), GET_Y_LPARAM(lParam),
+			self->OnStripClick(GET_X_LPARAM(lParam), GET_Y_LPARAM(lParam),
 				OpenFolderDisposition::BackgroundTab);
 			return 0;
 
-		case WM_MOUSEWHEEL:
-		{
-			POINT pt = { GET_X_LPARAM(lParam), GET_Y_LPARAM(lParam) };
-			ScreenToClient(hwnd, &pt);
-			self->OnWheel(pt.x, pt.y, GET_WHEEL_DELTA_WPARAM(wParam));
-			return 0;
-		}
+		case WM_NOTIFY:
+			return self->OnNotify(reinterpret_cast<NMHDR *>(lParam));
 
 		case FolderColumnsStripInternal::WM_LEVEL_LOADED:
 			self->OnLevelLoaded(
 				reinterpret_cast<FolderColumnsStripInternal::LoadResult *>(lParam));
+			return 0;
+
+		case FolderColumnsStripInternal::WM_RESYNC:
+			self->SyncLook();
+			self->RequestLayout();
 			return 0;
 
 		case WM_NCDESTROY:
@@ -438,18 +465,6 @@ private:
 		return MulDiv(value, dpi, 96);
 	}
 
-	void CreateFonts()
-	{
-		LOGFONTW logFont = {};
-		GetObjectW(GetStockObject(DEFAULT_GUI_FONT), sizeof(logFont), &logFont);
-		logFont.lfHeight = -Scale(14);
-		m_font = CreateFontIndirectW(&logFont);
-
-		logFont.lfEscapement = 900;
-		logFont.lfOrientation = 900;
-		m_verticalFont = CreateFontIndirectW(&logFont);
-	}
-
 	static COLORREF Adjust(COLORREF color, int amount)
 	{
 		auto clamp = [](int value) { return std::clamp(value, 0, 255); };
@@ -457,27 +472,99 @@ private:
 			clamp(GetBValue(color) + amount));
 	}
 
-	Colors GetColors() const
+	// Copies font, icons and colors from the main file list to the column lists (if they changed).
+	void SyncLook()
 	{
-		const ColorProvider *provider = m_themeManager->GetCurrentColorProvider();
-		COLORREF background = provider->GetBackgroundColor();
-		COLORREF text = provider->GetTextColor();
+		if (!m_mainList || !IsWindow(m_mainList))
+		{
+			return;
+		}
 
-		int luminance =
-			(GetRValue(background) * 299 + GetGValue(background) * 587 + GetBValue(background) * 114)
+		auto font = reinterpret_cast<HFONT>(SendMessageW(m_mainList, WM_GETFONT, 0, 0));
+		auto imageList = reinterpret_cast<HIMAGELIST>(
+			SendMessageW(m_mainList, LVM_GETIMAGELIST, LVSIL_SMALL, 0));
+		COLORREF background = ListView_GetBkColor(m_mainList);
+		COLORREF text = ListView_GetTextColor(m_mainList);
+
+		bool changed = (font != m_lastFont || imageList != m_lastImageList
+			|| background != m_lastBackground || text != m_lastText);
+
+		m_lastFont = font;
+		m_lastImageList = imageList;
+		m_lastBackground = background;
+		m_lastText = text;
+
+		if (font != m_verticalSourceFont)
+		{
+			m_verticalSourceFont = font;
+
+			if (m_verticalFont)
+			{
+				DeleteObject(m_verticalFont);
+				m_verticalFont = nullptr;
+			}
+
+			LOGFONTW logFont = {};
+
+			if (font && GetObjectW(font, sizeof(logFont), &logFont))
+			{
+				logFont.lfEscapement = 900;
+				logFont.lfOrientation = 900;
+				m_verticalFont = CreateFontIndirectW(&logFont);
+			}
+		}
+
+		if (changed)
+		{
+			for (HWND list : m_lists)
+			{
+				ApplyLook(list);
+			}
+
+			InvalidateRect(m_hwnd, nullptr, FALSE);
+		}
+	}
+
+	void ApplyLook(HWND list)
+	{
+		int luminance = (GetRValue(m_lastBackground) * 299 + GetGValue(m_lastBackground) * 587
+							+ GetBValue(m_lastBackground) * 114)
 			/ 1000;
-		bool dark = luminance < 128;
 
-		Colors colors;
-		colors.background = background;
-		colors.separator = Adjust(background, dark ? 28 : -30);
-		colors.hover = Adjust(background, dark ? 24 : -18);
-		colors.text = text;
-		colors.dimText = Adjust(text, dark ? -70 : 70);
-		colors.selected = GetSysColor(COLOR_HIGHLIGHT);
-		colors.selectedOld = Adjust(background, dark ? 50 : -40);
-		colors.selectedText = GetSysColor(COLOR_HIGHLIGHTTEXT);
-		return colors;
+		SetWindowTheme(list, luminance < 128 ? L"ItemsView" : L"Explorer", nullptr);
+		SendMessageW(list, WM_SETFONT, reinterpret_cast<WPARAM>(m_lastFont), TRUE);
+		SendMessageW(list, LVM_SETIMAGELIST, LVSIL_SMALL, reinterpret_cast<LPARAM>(m_lastImageList));
+		ListView_SetBkColor(list, m_lastBackground);
+		ListView_SetTextBkColor(list, m_lastBackground);
+		ListView_SetTextColor(list, m_lastText);
+		ListView_SetColumnWidth(list, 0, LVSCW_AUTOSIZE_USEHEADER);
+	}
+
+	HWND EnsureList(size_t index)
+	{
+		while (m_lists.size() <= index)
+		{
+			UINT_PTR id = FolderColumnsStripInternal::LIST_ID_BASE + m_lists.size();
+
+			HWND list = CreateWindowExW(0, WC_LISTVIEWW, L"",
+				WS_CHILD | WS_CLIPSIBLINGS | LVS_REPORT | LVS_OWNERDATA | LVS_SINGLESEL
+					| LVS_SHOWSELALWAYS | LVS_NOCOLUMNHEADER | LVS_NOSORTHEADER,
+				0, 0, 10, 10, m_hwnd, reinterpret_cast<HMENU>(id), GetModuleHandle(nullptr),
+				nullptr);
+
+			ListView_SetExtendedListViewStyle(list,
+				LVS_EX_FULLROWSELECT | LVS_EX_DOUBLEBUFFER | LVS_EX_LABELTIP);
+
+			LVCOLUMNW column = {};
+			column.mask = LVCF_WIDTH;
+			column.cx = Scale(COLUMN_WIDTH);
+			SendMessageW(list, LVM_INSERTCOLUMNW, 0, reinterpret_cast<LPARAM>(&column));
+
+			m_lists.push_back(list);
+			ApplyLook(list);
+		}
+
+		return m_lists[index];
 	}
 
 	// ---- Data ---------------------------------------------------------------------------------
@@ -541,27 +628,6 @@ private:
 		return parent + SEP + key;
 	}
 
-	void EnsureCurrent()
-	{
-		auto *shellBrowser = m_browser->GetActiveShellBrowser();
-
-		if (!shellBrowser)
-		{
-			return;
-		}
-
-		std::wstring path = shellBrowser->GetDirectoryPath();
-
-		if (m_haveCurrent && path == m_currentPath)
-		{
-			return;
-		}
-
-		m_haveCurrent = true;
-		m_currentPath = path;
-		Rebuild(SplitPath(path));
-	}
-
 	void Rebuild(const std::vector<std::wstring> &parts)
 	{
 		using namespace FolderColumnsStripInternal;
@@ -596,7 +662,6 @@ private:
 				{
 					level.entries = old.entries;
 					level.loaded = true;
-					level.scrollY = old.scrollY;
 					break;
 				}
 			}
@@ -610,7 +675,7 @@ private:
 
 		for (size_t i = 0; i < m_levels.size(); i++)
 		{
-			UpdateHighlight(m_levels[i], false);
+			ShowLevelInList(static_cast<int>(i), true);
 
 			// Parents that are already loaded are kept; the nearest one is always read again, because
 			// it is the one that changes (new folder, delete, ...).
@@ -622,12 +687,10 @@ private:
 			}
 		}
 
-		m_hotLevel = -1;
-		m_hotRow = -1;
-
-		if (m_hwnd)
+		// Lists that are no longer used.
+		for (size_t i = m_levels.size(); i < m_lists.size(); i++)
 		{
-			InvalidateRect(m_hwnd, nullptr, FALSE);
+			ListView_SetItemCount(m_lists[i], 0);
 		}
 	}
 
@@ -679,14 +742,16 @@ private:
 		bool firstTime = !level.loaded;
 		level.entries = std::move(result->entries);
 		level.loaded = true;
-		UpdateHighlight(level, firstTime);
-		InvalidateRect(m_hwnd, nullptr, FALSE);
+		ShowLevelInList(result->level, firstTime);
 	}
 
-	void UpdateHighlight(Level &level, bool centerOnIt)
+	// Puts the entries of a level into its list and selects (+ scrolls to) the highlighted entry.
+	void ShowLevelInList(int index, bool center)
 	{
-		level.highlightIndex = -1;
+		Level &level = m_levels[index];
+		HWND list = EnsureList(static_cast<size_t>(index));
 
+		level.highlightIndex = -1;
 		std::wstring wanted = FolderColumnsStripInternal::Lower(level.highlightKey);
 
 		for (size_t i = 0; i < level.entries.size(); i++)
@@ -698,23 +763,30 @@ private:
 			}
 		}
 
-		if (level.highlightIndex >= 0 && (centerOnIt || level.scrollY == 0))
+		int count = static_cast<int>(level.entries.size());
+		ListView_SetItemCount(list, count);
+		ListView_SetItemState(list, -1, 0, LVIS_SELECTED | LVIS_FOCUSED);
+
+		if (level.highlightIndex >= 0)
 		{
-			RECT client;
-			GetClientRect(m_hwnd, &client);
-			int rowHeight = Scale(ROW_HEIGHT);
-			level.scrollY = level.highlightIndex * rowHeight - (client.bottom - rowHeight) / 2;
-			ClampScroll(level, client.bottom);
+			ListView_SetItemState(list, level.highlightIndex, LVIS_SELECTED | LVIS_FOCUSED,
+				LVIS_SELECTED | LVIS_FOCUSED);
+
+			if (center)
+			{
+				int perPage = std::max(ListView_GetCountPerPage(list), 1);
+				int below = std::min(count - 1, level.highlightIndex + perPage / 2);
+				ListView_EnsureVisible(list, below, FALSE);
+			}
+
+			ListView_EnsureVisible(list, level.highlightIndex, FALSE);
 		}
+
+		ListView_SetColumnWidth(list, 0, LVSCW_AUTOSIZE_USEHEADER);
+		InvalidateRect(m_hwnd, nullptr, FALSE);
 	}
 
-	void ClampScroll(Level &level, int viewHeight) const
-	{
-		int contentHeight = static_cast<int>(level.entries.size()) * Scale(ROW_HEIGHT);
-		level.scrollY = std::clamp(level.scrollY, 0, std::max(0, contentHeight - viewHeight));
-	}
-
-	// ---- Painting -----------------------------------------------------------------------------
+	// ---- Painting (only the thin vertical strips and the separators) --------------------------
 
 	void ComputeRects(const RECT &client)
 	{
@@ -745,37 +817,44 @@ private:
 		HBITMAP bitmap = CreateCompatibleBitmap(windowDc, client.right, client.bottom);
 		HGDIOBJ oldBitmap = SelectObject(dc, bitmap);
 
-		Colors colors = GetColors();
-		HBRUSH background = CreateSolidBrush(colors.background);
-		FillRect(dc, &client, background);
-		DeleteObject(background);
+		const ColorProvider *provider = m_themeManager->GetCurrentColorProvider();
+		COLORREF background = m_mainList ? m_lastBackground : provider->GetBackgroundColor();
+		COLORREF text = m_mainList ? m_lastText : provider->GetTextColor();
+		int luminance =
+			(GetRValue(background) * 299 + GetGValue(background) * 587 + GetBValue(background) * 114)
+			/ 1000;
+		bool dark = luminance < 128;
+		COLORREF separator = Adjust(background, dark ? 28 : -30);
+		COLORREF dimText = Adjust(text, dark ? -70 : 70);
+
+		HBRUSH backgroundBrush = CreateSolidBrush(background);
+		FillRect(dc, &client, backgroundBrush);
+		DeleteObject(backgroundBrush);
 
 		ComputeRects(client);
 		SetBkMode(dc, TRANSPARENT);
+		SetTextColor(dc, dimText);
 
-		SHFILEINFOW info = {};
-		std::wstring sampleName = L"x";
-		HIMAGELIST imageList = reinterpret_cast<HIMAGELIST>(SHGetFileInfoW(sampleName.c_str(), 0,
-			&info, sizeof(info), SHGFI_SYSICONINDEX | SHGFI_SMALLICON | SHGFI_USEFILEATTRIBUTES));
+		HGDIOBJ oldFont = SelectObject(dc, m_verticalFont);
 
-		HGDIOBJ oldFont = SelectObject(dc, m_font);
-
-		for (size_t i = 0; i < m_levels.size(); i++)
+		for (const Level &level : m_levels)
 		{
-			const Level &level = m_levels[i];
-			bool nearest = (i + 1 == m_levels.size());
+			if (level.isStrip && m_verticalFont)
+			{
+				// Text reads from the bottom to the top, starting near the top of the strip.
+				SIZE size = {};
+				GetTextExtentPoint32W(dc, level.title.c_str(),
+					static_cast<int>(level.title.size()), &size);
 
-			if (level.isStrip)
-			{
-				PaintStrip(dc, level, colors, static_cast<int>(i));
-			}
-			else
-			{
-				PaintColumn(dc, level, colors, nearest, imageList, static_cast<int>(i));
+				int x = level.rect.left + (level.rect.right - level.rect.left - size.cy) / 2;
+				int y = std::min(static_cast<int>(level.rect.bottom) - 8,
+					static_cast<int>(level.rect.top) + 12 + static_cast<int>(size.cx));
+
+				TextOutW(dc, x, y, level.title.c_str(), static_cast<int>(level.title.size()));
 			}
 
 			// Separator on the right edge of every column.
-			HPEN pen = CreatePen(PS_SOLID, 1, colors.separator);
+			HPEN pen = CreatePen(PS_SOLID, 1, separator);
 			HGDIOBJ oldPen = SelectObject(dc, pen);
 			MoveToEx(dc, level.rect.right - 1, 0, nullptr);
 			LineTo(dc, level.rect.right - 1, client.bottom);
@@ -793,224 +872,130 @@ private:
 		EndPaint(m_hwnd, &ps);
 	}
 
-	void PaintStrip(HDC dc, const Level &level, const Colors &colors, int index)
+	// ---- Notifications and clicks -------------------------------------------------------------
+
+	LRESULT OnNotify(NMHDR *header)
 	{
-		if (m_hotLevel == index && m_hotRow == STRIP_ROW)
+		if (header->idFrom < FolderColumnsStripInternal::LIST_ID_BASE)
 		{
-			HBRUSH brush = CreateSolidBrush(colors.hover);
-			RECT rect = level.rect;
-			rect.right -= 1;
-			FillRect(dc, &rect, brush);
-			DeleteObject(brush);
+			return 0;
 		}
 
-		// Text reads from the bottom to the top, starting near the top of the strip.
-		HGDIOBJ oldFont = SelectObject(dc, m_verticalFont);
-		SetTextColor(dc, colors.dimText);
+		size_t levelIndex = header->idFrom - FolderColumnsStripInternal::LIST_ID_BASE;
 
-		SIZE size = {};
-		GetTextExtentPoint32W(dc, level.title.c_str(), static_cast<int>(level.title.size()), &size);
-
-		int x = level.rect.left + (level.rect.right - level.rect.left - size.cy) / 2;
-		int y = std::min(static_cast<int>(level.rect.bottom) - 8,
-			static_cast<int>(level.rect.top) + 12 + static_cast<int>(size.cx));
-
-		TextOutW(dc, x, y, level.title.c_str(), static_cast<int>(level.title.size()));
-		SelectObject(dc, oldFont);
-	}
-
-	void PaintColumn(HDC dc, const Level &level, const Colors &colors, bool nearest,
-		HIMAGELIST imageList, int index)
-	{
-		int rowHeight = Scale(ROW_HEIGHT);
-		int iconSize = Scale(16);
-		int padding = Scale(8);
-
-		int firstRow = std::max(0, level.scrollY / rowHeight);
-		int count = static_cast<int>(level.entries.size());
-
-		IntersectClipRect(dc, level.rect.left, level.rect.top, level.rect.right - 1,
-			level.rect.bottom);
-
-		for (int row = firstRow; row < count; row++)
+		if (levelIndex >= m_levels.size())
 		{
-			int top = level.rect.top + row * rowHeight - level.scrollY;
-
-			if (top >= level.rect.bottom)
-			{
-				break;
-			}
-
-			RECT rowRect = { level.rect.left + 2, top, level.rect.right - 3, top + rowHeight };
-			bool highlighted = (row == level.highlightIndex);
-			bool hot = (m_hotLevel == index && m_hotRow == row);
-
-			if (highlighted || hot)
-			{
-				COLORREF fill = highlighted ? (nearest ? colors.selected : colors.selectedOld)
-											: colors.hover;
-				HBRUSH brush = CreateSolidBrush(fill);
-				FillRect(dc, &rowRect, brush);
-				DeleteObject(brush);
-			}
-
-			const Entry &entry = level.entries[row];
-			int textLeft = rowRect.left + padding;
-
-			if (imageList && entry.iconIndex >= 0)
-			{
-				ImageList_DrawEx(imageList, entry.iconIndex, dc, textLeft,
-					top + (rowHeight - iconSize) / 2, iconSize, iconSize, CLR_NONE, CLR_NONE,
-					ILD_NORMAL);
-			}
-
-			textLeft += iconSize + padding;
-
-			SetTextColor(dc,
-				highlighted && nearest ? colors.selectedText : colors.text);
-
-			RECT textRect = { textLeft, top, rowRect.right - padding, top + rowHeight };
-			DrawTextW(dc, entry.display.c_str(), static_cast<int>(entry.display.size()), &textRect,
-				DT_SINGLELINE | DT_VCENTER | DT_END_ELLIPSIS | DT_NOPREFIX);
+			return 0;
 		}
-	}
-
-	// ---- Mouse --------------------------------------------------------------------------------
-
-	static constexpr int STRIP_ROW = -2;
-
-	void HitTest(int x, int y, int &levelOut, int &rowOut) const
-	{
-		levelOut = -1;
-		rowOut = -1;
-
-		for (size_t i = 0; i < m_levels.size(); i++)
-		{
-			const Level &level = m_levels[i];
-
-			if (x < level.rect.left || x >= level.rect.right)
-			{
-				continue;
-			}
-
-			levelOut = static_cast<int>(i);
-
-			if (level.isStrip)
-			{
-				rowOut = STRIP_ROW;
-			}
-			else
-			{
-				int row = (y + level.scrollY) / Scale(ROW_HEIGHT);
-
-				if (y >= 0 && row >= 0 && row < static_cast<int>(level.entries.size()))
-				{
-					rowOut = row;
-				}
-			}
-
-			return;
-		}
-	}
-
-	void SetHot(int level, int row)
-	{
-		if (level == m_hotLevel && row == m_hotRow)
-		{
-			return;
-		}
-
-		m_hotLevel = level;
-		m_hotRow = row;
-		InvalidateRect(m_hwnd, nullptr, FALSE);
-	}
-
-	void OnMouseMove(int x, int y)
-	{
-		if (!m_tracking)
-		{
-			TRACKMOUSEEVENT tme = { sizeof(tme), TME_LEAVE, m_hwnd, 0 };
-			TrackMouseEvent(&tme);
-			m_tracking = true;
-		}
-
-		int level;
-		int row;
-		HitTest(x, y, level, row);
-		SetHot(level, row);
-	}
-
-	void OnWheel(int x, int y, int delta)
-	{
-		int levelIndex;
-		int row;
-		HitTest(x, y, levelIndex, row);
-
-		if (levelIndex < 0 || m_levels[levelIndex].isStrip)
-		{
-			return;
-		}
-
-		RECT client;
-		GetClientRect(m_hwnd, &client);
 
 		Level &level = m_levels[levelIndex];
-		level.scrollY -= delta * Scale(ROW_HEIGHT) * 3 / WHEEL_DELTA;
-		ClampScroll(level, client.bottom);
-		InvalidateRect(m_hwnd, nullptr, FALSE);
+
+		switch (header->code)
+		{
+		case LVN_GETDISPINFOW:
+		{
+			auto *info = reinterpret_cast<NMLVDISPINFOW *>(header);
+			int item = info->item.iItem;
+
+			if (item < 0 || item >= static_cast<int>(level.entries.size()))
+			{
+				return 0;
+			}
+
+			const Entry &entry = level.entries[item];
+
+			if (info->item.mask & LVIF_TEXT)
+			{
+				info->item.pszText = const_cast<wchar_t *>(entry.display.c_str());
+			}
+
+			if (info->item.mask & LVIF_IMAGE)
+			{
+				info->item.iImage = entry.iconIndex;
+			}
+
+			return 0;
+		}
+
+		case NM_CLICK:
+		{
+			auto *activate = reinterpret_cast<NMITEMACTIVATE *>(header);
+			int item = activate->iItem;
+
+			if (item >= 0 && item < static_cast<int>(level.entries.size()))
+			{
+				const Entry &entry = level.entries[item];
+				NavigateTo(JoinPath(level.path, entry.key), entry.isDir,
+					(GetKeyState(VK_CONTROL) & 0x8000) ? OpenFolderDisposition::ForegroundTab
+													   : OpenFolderDisposition::CurrentTab);
+			}
+
+			return 0;
+		}
+		}
+
+		return 0;
 	}
 
-	void OnClick(int x, int y, OpenFolderDisposition disposition)
+	void OnStripClick(int x, int y, OpenFolderDisposition disposition)
 	{
-		int levelIndex;
-		int row;
-		HitTest(x, y, levelIndex, row);
-
-		if (levelIndex < 0 || row == -1)
+		for (const Level &level : m_levels)
 		{
+			if (level.isStrip && x >= level.rect.left && x < level.rect.right && y >= 0)
+			{
+				// The strip stands for the folder that is the container of that level.
+				std::wstring target = level.path.empty()
+					? std::wstring(FolderColumnsStripInternal::THIS_PC_PATH)
+					: level.path;
+				NavigateTo(target, true, disposition);
+				return;
+			}
+		}
+	}
+
+	// Folders open in the same tab (never a new one, whatever the "always open in new tab" option
+	// says), unless Ctrl / middle click asks for a new tab.
+	void NavigateTo(const std::wstring &target, bool isFolder, OpenFolderDisposition disposition)
+	{
+		if (disposition != OpenFolderDisposition::CurrentTab || !isFolder)
+		{
+			m_browser->OpenItem(target, disposition);
 			return;
 		}
 
-		const Level &level = m_levels[levelIndex];
-		std::wstring target;
+		auto *shellBrowser = m_browser->GetActiveShellBrowser();
+		PidlAbsolute pidl;
 
-		if (row == STRIP_ROW)
+		if (shellBrowser
+			&& SUCCEEDED(SHParseDisplayName(target.c_str(), nullptr, PidlOutParam(pidl), 0, nullptr)))
 		{
-			// The strip stands for the folder that is the container of that level.
-			target = level.path.empty() ? std::wstring(FolderColumnsStripInternal::THIS_PC_PATH)
-										: level.path;
-		}
-		else
-		{
-			target = JoinPath(level.path, level.entries[row].key);
+			auto navigateParams = NavigateParams::Normal(pidl.Raw());
+			shellBrowser->GetNavigationController()->Navigate(navigateParams);
 		}
 
-		m_browser->OpenItem(target, disposition);
-
-		if (disposition == OpenFolderDisposition::CurrentTab)
-		{
-			m_browser->FocusActiveTab();
-		}
+		m_browser->FocusActiveTab();
 	}
 
 	inline static FolderColumnsStrip *s_instance = nullptr;
 
 	HWND m_hwnd = nullptr;
+	HWND m_mainList = nullptr;
 	BrowserWindow *const m_browser;
 	const ThemeManager *const m_themeManager;
 	std::function<void()> m_layoutRequested;
 	std::vector<boost::signals2::scoped_connection> m_connections;
 
-	HFONT m_font = nullptr;
+	std::vector<HWND> m_lists;
 	HFONT m_verticalFont = nullptr;
+	HFONT m_verticalSourceFont = nullptr;
+	HFONT m_lastFont = nullptr;
+	HIMAGELIST m_lastImageList = nullptr;
+	COLORREF m_lastBackground = 0;
+	COLORREF m_lastText = 0;
 
 	bool m_haveCurrent = false;
 	std::wstring m_currentPath;
 	std::vector<Level> m_levels;
 	int m_fullCount = 0;
 	unsigned m_generation = 0;
-
-	bool m_tracking = false;
-	int m_hotLevel = -1;
-	int m_hotRow = -1;
 };
