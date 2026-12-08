@@ -4,6 +4,7 @@
 
 #include "stdafx.h"
 #include "Explorer++.h"
+#include "Config.h"
 #include "NewFolderDialog.h"
 #include "ZipSelection.h"
 #include "AddressBar.h"
