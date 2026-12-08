@@ -1782,6 +1782,40 @@ LRESULT ShellBrowserImpl::OnListViewCustomDraw(NMLVCUSTOMDRAW *listViewCustomDra
 				FillRect(hdc, &emptyArea, brush);
 				DeleteObject(brush);
 			}
+
+			// The theme also draws a 2 pixel divider just left of every column edge, in the rows
+			// too. Both pixels are replaced by a copy of the pixel left of them, so every row
+			// (normal, selected, hot) simply continues in its own color.
+			if (header)
+			{
+				int rowsTop = top;
+				RECT headerRect;
+				GetWindowRect(header, &headerRect);
+				rowsTop = headerRect.bottom - headerRect.top;
+				int rowsHeight = clientRect.bottom - rowsTop;
+				int numColumns = Header_GetItemCount(header);
+
+				for (int column = 0; column < numColumns && rowsHeight > 0; column++)
+				{
+					RECT itemRect;
+
+					if (!Header_GetItemRect(header, column, &itemRect))
+					{
+						continue;
+					}
+
+					POINT edge = { itemRect.right, 0 };
+					MapWindowPoints(header, m_listView, &edge, 1);
+
+					if (edge.x < 4 || edge.x > clientRect.right)
+					{
+						continue;
+					}
+
+					BitBlt(hdc, edge.x - 2, rowsTop, 1, rowsHeight, hdc, edge.x - 3, rowsTop, SRCCOPY);
+					BitBlt(hdc, edge.x - 1, rowsTop, 1, rowsHeight, hdc, edge.x - 3, rowsTop, SRCCOPY);
+				}
+			}
 		}
 
 		if (!m_typeFilter.empty())
