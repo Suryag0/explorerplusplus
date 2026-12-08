@@ -7,6 +7,7 @@
 #include "AppServices.h"
 #include "BrowserCommands.h"
 #include "BrowserList.h"
+#include "FolderColumnsStrip.h"
 #include "BrowserPaneView.h"
 #include "Config.h"
 #include "DisplayWindowView.h"
@@ -432,6 +433,17 @@ void Explorerplusplus::UpdateLayout()
 
 	/* <---- ALL listview windows ----> */
 
+	// Custom (V3): width of the folder columns strip. The file list always keeps at least ~560px.
+	auto *columnsStrip = FolderColumnsStrip::Get();
+	int stripWidth = 0;
+
+	if (columnsStrip)
+	{
+		int maxStripWidth = mainWindowWidth - indentLeft - indentRight
+			- dpiCompatibility.ScaleValue(m_hwnd, 560);
+		stripWidth = columnsStrip->GetDesiredWidth(maxStripWidth);
+	}
+
 	for (auto &tab : GetActivePane()->GetTabBar()->GetAllTabs() | boost::adaptors::map_values)
 	{
 		showFlags = SWP_NOZORDER;
@@ -449,7 +461,17 @@ void Explorerplusplus::UpdateLayout()
 			height -= tabWindowHeight;
 		}
 
-		SetWindowPos(tab->GetShellBrowserImpl()->GetListView(), NULL, indentLeft, indentTop, width,
+		// Custom (V3): the folder columns strip sits to the left of the file list.
+		int listLeft = indentLeft + stripWidth;
+		int listWidth = std::max(width - stripWidth, 0);
+
+		if (columnsStrip)
+		{
+			SetWindowPos(columnsStrip->GetHWND(), nullptr, indentLeft, indentTop, stripWidth, height,
+				SWP_NOZORDER | (stripWidth > 0 ? SWP_SHOWWINDOW : SWP_HIDEWINDOW));
+		}
+
+		SetWindowPos(tab->GetShellBrowserImpl()->GetListView(), NULL, listLeft, indentTop, listWidth,
 			height, showFlags);
 	}
 

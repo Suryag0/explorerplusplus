@@ -10,6 +10,7 @@
 #include "ApplicationToolbar.h"
 #include "Bookmarks/UI/BookmarksToolbar.h"
 #include "BookmarkCards.h"
+#include "FolderColumnsStrip.h"
 #include "BrowserList.h"
 #include "Config.h"
 #include "DisplayWindow.h"
@@ -271,6 +272,11 @@ void Explorerplusplus::CreateFolderControls()
 	// Custom: bookmark cards replace the folder tree in the left panel.
 	foldersPaneView->SetTreeView(
 		BookmarkCards::Create(foldersPaneView->GetHWND(), this, m_appServices));
+
+	// Custom (V3): folder columns strip (parent folders as name-only columns) left of the file list.
+	FolderColumnsStrip::Create(m_view.GetHWND(), this, m_appServices,
+		[this]()
+		{ ScheduleUpdateLayout(m_weakPtrFactory.GetWeakPtr(), m_appServices->GetRuntime()); });
 }
 
 void Explorerplusplus::OnFoldersPaneResizeRequested(int updatedWidth)
