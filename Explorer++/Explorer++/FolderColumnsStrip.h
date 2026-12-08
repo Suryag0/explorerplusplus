@@ -552,6 +552,11 @@ private:
 	// Copies font, icons and colors from the main file list to the column lists (if they changed).
 	void SyncLook()
 	{
+		for (size_t i = 0; i < m_lists.size(); i++)
+		{
+			ApplyTheme(i);
+		}
+
 		if (!m_mainList || !IsWindow(m_mainList))
 		{
 			return;
@@ -621,6 +626,22 @@ private:
 		FitColumn(list);
 	}
 
+	// Dark / light theme (header, scroll bars, ...) exactly like the main list. The theme manager may
+	// not exist yet when the first list is made (at start-up), so this is tried again later.
+	void ApplyTheme(size_t index)
+	{
+		if (m_listThemed[index])
+		{
+			return;
+		}
+
+		if (auto *windowThemeManager = m_appServices->GetWindowThemeManager())
+		{
+			windowThemeManager->ApplyThemeToWindowAndChildren(m_lists[index]);
+			m_listThemed[index] = true;
+		}
+	}
+
 	// The single column always has exactly the width of the list: no sideways scrolling, so only
 	// up / down scrolling is possible.
 	void FitColumn(HWND list)
@@ -662,13 +683,9 @@ private:
 			column.pszText = headerText;
 			SendMessageW(list, LVM_INSERTCOLUMNW, 0, reinterpret_cast<LPARAM>(&column));
 
-			// Dark / light theme (header, scroll bars, ...) exactly like the main list.
-			if (auto *windowThemeManager = m_appServices->GetWindowThemeManager())
-			{
-				windowThemeManager->ApplyThemeToWindowAndChildren(list);
-			}
-
 			m_lists.push_back(list);
+			m_listThemed.push_back(false);
+			ApplyTheme(m_lists.size() - 1);
 			ApplyLook(list);
 		}
 
@@ -1122,6 +1139,7 @@ private:
 	std::vector<boost::signals2::scoped_connection> m_connections;
 
 	std::vector<HWND> m_lists;
+	std::vector<bool> m_listThemed;
 	HFONT m_verticalFont = nullptr;
 	HFONT m_verticalSourceFont = nullptr;
 	HFONT m_lastFont = nullptr;
