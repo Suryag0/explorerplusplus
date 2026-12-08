@@ -7,14 +7,18 @@
 #include "Config.h"
 #include "MainResource.h"
 #include "ResourceLoader.h"
+#include "ShortcutEditor.h"
 #include "ShellBrowser/ShellBrowser.h"
 #include "ShellBrowser/ShellNavigationController.h"
 #include "Tab.h"
 #include "TabList.h"
 #include "../Helper/Controls.h"
 #include "../Helper/ResizableDialogHelper.h"
+#include <commdlg.h>
 #include <glog/logging.h>
 #include <magic_enum/magic_enum.hpp>
+
+#pragma comment(lib, "comdlg32.lib")
 
 FilesFoldersOptionsPage::FilesFoldersOptionsPage(HWND parent, const ResourceLoader *resourceLoader,
 	TabList *tabList, Config *config, SettingChangedCallback settingChangedCallback,
@@ -170,6 +174,35 @@ void FilesFoldersOptionsPage::InitializeControls()
 
 	EnableWindow(fileSizesComboBox, m_config->globalFolderSettings.forceSize);
 
+	// Custom: zip selected items (7-Zip path + shortcut).
+	SetDlgItemTextW(GetDialog(), IDC_OPTIONS_SEVENZIP_PATH, m_config->sevenZipPath.c_str());
+
+	BYTE zipFVirt = 0;
+	WORD zipKey = 0;
+
+	if (ShortcutEditor::GetShortcut(L"zip_selected_items", zipFVirt, zipKey))
+	{
+		BYTE hotkeyModifiers = 0;
+
+		if (zipFVirt & FSHIFT)
+		{
+			hotkeyModifiers |= HOTKEYF_SHIFT;
+		}
+
+		if (zipFVirt & FCONTROL)
+		{
+			hotkeyModifiers |= HOTKEYF_CONTROL;
+		}
+
+		if (zipFVirt & FALT)
+		{
+			hotkeyModifiers |= HOTKEYF_ALT;
+		}
+
+		SendDlgItemMessageW(GetDialog(), IDC_OPTIONS_ZIP_HOTKEY, HKM_SETHOTKEY,
+			MAKEWORD(zipKey, hotkeyModifiers), 0);
+	}
+
 	SetInfoTipControlStates();
 	SetFolderSizeControlState();
 }
@@ -229,6 +262,27 @@ void FilesFoldersOptionsPage::OnCommand(WPARAM wParam, LPARAM lParam)
 			SetFolderSizeControlState();
 			m_settingChangedCallback();
 			break;
+
+		case IDC_OPTIONS_SEVENZIP_BROWSE:
+		{
+			wchar_t fileName[MAX_PATH] = {};
+			GetDlgItemTextW(GetDialog(), IDC_OPTIONS_SEVENZIP_PATH, fileName,
+				static_cast<int>(std::size(fileName)));
+
+			OPENFILENAMEW openFileName = {};
+			openFileName.lStructSize = sizeof(openFileName);
+			openFileName.hwndOwner = GetDialog();
+			openFileName.lpstrFilter = L"7z.exe\0" L"7z.exe\0" L"Programs (*.exe)\0" L"*.exe\0";
+			openFileName.lpstrFile = fileName;
+			openFileName.nMaxFile = static_cast<DWORD>(std::size(fileName));
+			openFileName.Flags = OFN_FILEMUSTEXIST | OFN_PATHMUSTEXIST | OFN_NOCHANGEDIR;
+
+			if (GetOpenFileNameW(&openFileName))
+			{
+				SetDlgItemTextW(GetDialog(), IDC_OPTIONS_SEVENZIP_PATH, fileName);
+			}
+		}
+		break;
 
 		case IDC_SETTINGS_CHECK_SINGLECLICK:
 			EnableWindow(GetDlgItem(GetDialog(), IDC_OPTIONS_HOVER_TIME),
@@ -305,6 +359,35 @@ std::wstring FilesFoldersOptionsPage::GetSizeDisplayFormatText(SizeDisplayFormat
 
 void FilesFoldersOptionsPage::SaveSettings()
 {
+	// Custom: zip selected items (7-Zip path + shortcut).
+	wchar_t sevenZipPath[MAX_PATH] = {};
+	GetDlgItemTextW(GetDialog(), IDC_OPTIONS_SEVENZIP_PATH, sevenZipPath,
+		static_cast<int>(std::size(sevenZipPath)));
+	m_config->sevenZipPath = sevenZipPath;
+
+	LRESULT hotkeyValue = SendDlgItemMessageW(GetDialog(), IDC_OPTIONS_ZIP_HOTKEY, HKM_GETHOTKEY, 0, 0);
+	BYTE hotkeyKey = LOBYTE(hotkeyValue);
+	BYTE hotkeyModifiers = HIBYTE(hotkeyValue);
+	BYTE zipFVirt = FVIRTKEY;
+
+	if (hotkeyModifiers & HOTKEYF_SHIFT)
+	{
+		zipFVirt |= FSHIFT;
+	}
+
+	if (hotkeyModifiers & HOTKEYF_CONTROL)
+	{
+		zipFVirt |= FCONTROL;
+	}
+
+	if (hotkeyModifiers & HOTKEYF_ALT)
+	{
+		zipFVirt |= FALT;
+	}
+
+	// An empty shortcut box removes the shortcut.
+	ShortcutEditor::SetShortcut(L"zip_selected_items", zipFVirt, hotkeyKey);
+
 	HWND hCBSize;
 	int iSel;
 

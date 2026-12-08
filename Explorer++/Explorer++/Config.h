@@ -53,6 +53,8 @@ struct Config
 	ValueWrapper<bool> useFullRowSelect = true;
 	// Custom (V3): parent folders as name-only columns on the left of the open folder.
 	ValueWrapper<bool> showFolderColumns = true;
+	// Custom: 7-Zip used by the "zip selected items" command (Shift+Enter).
+	std::wstring sevenZipPath = L"D:\\software\\Installed\\7Zip\\7z.exe";
 	bool showFilePreviews = true;
 	bool allowMultipleInstances = true;
 	bool doubleClickTabClose = true;

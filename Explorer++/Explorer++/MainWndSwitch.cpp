@@ -5,6 +5,7 @@
 #include "stdafx.h"
 #include "Explorer++.h"
 #include "NewFolderDialog.h"
+#include "ZipSelection.h"
 #include "AddressBar.h"
 #include "AddressBarView.h"
 #include "AppServices.h"
@@ -79,6 +80,11 @@ LRESULT Explorerplusplus::HandleMenuOrToolbarButtonOrAccelerator(UINT id, UINT n
 	// Custom: Ctrl+Shift+N (new folder dialog).
 	case IDM_CUSTOM_NEWFOLDER_DIALOG:
 		NewFolderDialog::Run(m_hwnd, GetActiveShellBrowserImpl());
+		break;
+
+	// Custom: Shift+Enter (zip the selected items with 7-Zip).
+	case IDM_CUSTOM_ZIP_SELECTION:
+		ZipSelection::Run(GetActiveShellBrowserImpl(), m_config->sevenZipPath);
 		break;
 
 	case IDM_FILE_CLOSETAB:

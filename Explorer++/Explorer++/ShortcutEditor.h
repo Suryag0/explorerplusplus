@@ -135,6 +135,77 @@ inline void Save(const AcceleratorManager *manager)
 	}
 }
 
+// The accelerator manager of the running app (set once at startup), for code outside the editor.
+inline AcceleratorManager *&GlobalManager()
+{
+	static AcceleratorManager *manager = nullptr;
+	return manager;
+}
+
+// The first shortcut of a command. Returns false if it has none.
+inline bool GetShortcut(const std::wstring &name, BYTE &fVirt, WORD &key)
+{
+	auto *manager = GlobalManager();
+	auto itr = ACCELERATOR_MAPPINGS.find(name);
+
+	if (!manager || itr == ACCELERATOR_MAPPINGS.end())
+	{
+		return false;
+	}
+
+	for (const auto &accel : manager->GetAccelerators())
+	{
+		if (accel.cmd == static_cast<WORD>(itr->second))
+		{
+			fVirt = accel.fVirt;
+			key = accel.key;
+			return true;
+		}
+	}
+
+	return false;
+}
+
+// Makes this the only shortcut of the command (key = 0 removes the shortcut). Another command that
+// used the same keys loses them. The result is saved in shortcuts.txt.
+inline void SetShortcut(const std::wstring &name, BYTE fVirt, WORD key)
+{
+	auto *manager = GlobalManager();
+	auto itr = ACCELERATOR_MAPPINGS.find(name);
+
+	if (!manager || itr == ACCELERATOR_MAPPINGS.end())
+	{
+		return;
+	}
+
+	WORD command = static_cast<WORD>(itr->second);
+	auto accelerators = manager->GetAccelerators();
+
+	if (key != 0)
+	{
+		for (WORD affected : RemoveConflicts(accelerators, fVirt, key, command))
+		{
+			auto affectedName = NameForCommand(affected);
+
+			if (!affectedName.empty())
+			{
+				TouchedNames().insert(affectedName);
+			}
+		}
+	}
+
+	RemoveCommand(accelerators, command);
+
+	if (key != 0)
+	{
+		accelerators.push_back(ACCEL{ fVirt, key, command });
+	}
+
+	manager->SetAccelerators(accelerators);
+	TouchedNames().insert(name);
+	Save(manager);
+}
+
 // Called once at startup: applies the shortcuts saved by the user.
 inline void ApplySavedShortcuts(AcceleratorManager *manager)
 {

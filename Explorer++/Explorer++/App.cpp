@@ -77,6 +77,7 @@ App::App(const CommandLine::Settings *commandLineSettings) :
 
 	// Custom: apply the keyboard shortcuts the user changed (saved in shortcuts.txt).
 	ShortcutEditor::ApplySavedShortcuts(&m_acceleratorManager);
+	ShortcutEditor::GlobalManager() = &m_acceleratorManager;
 
 	INITCOMMONCONTROLSEX commonControls = {};
 	commonControls.dwSize = sizeof(commonControls);

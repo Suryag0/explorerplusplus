@@ -4,3 +4,4 @@
 #pragma once
 
 inline constexpr int IDM_CUSTOM_NEWFOLDER_DIALOG = 12990;
+inline constexpr int IDM_CUSTOM_ZIP_SELECTION = 12991;

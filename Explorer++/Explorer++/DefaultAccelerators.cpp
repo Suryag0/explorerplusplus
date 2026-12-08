@@ -52,6 +52,8 @@ constexpr ACCEL g_defaultAccelerators[] = {
 	{ FVIRTKEY | FCONTROL | FSHIFT, 'V', IDM_EDIT_PASTESHORTCUT },
 	// Custom: Ctrl+Shift+N = new folder dialog (was "select none").
 	{ FVIRTKEY | FCONTROL | FSHIFT, 'N', IDM_CUSTOM_NEWFOLDER_DIALOG },
+	// Custom: Shift+Enter = zip the selected items with 7-Zip (the shortcut can be changed).
+	{ FVIRTKEY | FSHIFT, VK_RETURN, IDM_CUSTOM_ZIP_SELECTION },
 	{ FVIRTKEY | FCONTROL | FSHIFT, 'W', IDM_EDIT_WILDCARDDESELECT },
 	{ FVIRTKEY | FCONTROL | FSHIFT, 'S', IDM_EDIT_WILDCARDSELECTION },
 	{ FVIRTKEY | FCONTROL, 'W', IDM_FILE_CLOSETAB },
