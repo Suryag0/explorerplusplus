@@ -308,8 +308,9 @@ public:
 
 		m_fullCount = full;
 		int width = (levels - full) * stripWidth + full * columnWidth;
+		m_contentWidth = std::min(width, std::max(maxWidth, 0));
 
-		return std::min(width, std::max(maxWidth, 0));
+		return m_contentWidth;
 	}
 
 	// Called by the main layout after the strip window has been moved/resized.
@@ -831,7 +832,10 @@ private:
 		int columnWidth = Scale(COLUMN_WIDTH);
 		int stripWidth = Scale(STRIP_WIDTH);
 		int levels = static_cast<int>(m_levels.size());
-		int x = 0;
+
+		// The columns are flush with the right edge (next to the open folder's list); the window is
+		// wider than the columns, and the empty part on the left is just background.
+		int x = std::max(0, static_cast<int>(client.right) - m_contentWidth);
 
 		for (int i = 0; i < levels; i++)
 		{
@@ -1060,5 +1064,6 @@ private:
 	std::wstring m_currentPath;
 	std::vector<Level> m_levels;
 	int m_fullCount = 0;
+	int m_contentWidth = 0;
 	unsigned m_generation = 0;
 };

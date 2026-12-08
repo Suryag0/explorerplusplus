@@ -497,7 +497,9 @@ void Explorerplusplus::UpdateLayout()
 
 		if (columnsStrip)
 		{
-			SetWindowPos(columnsStrip->GetHWND(), nullptr, listLeft - stripWidth, indentTop, stripWidth,
+			// The strip window fills everything left of the list; its columns are flush right.
+			int stripWindowWidth = (stripWidth > 0) ? listLeft - indentLeft : 0;
+			SetWindowPos(columnsStrip->GetHWND(), nullptr, indentLeft, indentTop, stripWindowWidth,
 				height,
 				SWP_NOZORDER | (stripWidth > 0 ? SWP_SHOWWINDOW : SWP_HIDEWINDOW));
 			columnsStrip->LayoutChildren();
