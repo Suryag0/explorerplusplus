@@ -4,6 +4,7 @@
 
 #include "stdafx.h"
 #include "Explorer++.h"
+#include "AppServices.h"
 #include "ColumnStorage.h"
 #include "Config.h"
 #include "ShellBrowser/NavigateParams.h"
