@@ -27,5 +27,14 @@ private:
 	void SetFolderSizeControlState();
 	std::wstring GetSizeDisplayFormatText(SizeDisplayFormat sizeDisplayFormat);
 
+	// Custom: the shortcut of the "zip selected items" command is typed into a (dark-themeable) edit
+	// box that records the pressed keys, not into a hotkey control (which can't be themed).
+	static LRESULT CALLBACK ZipShortcutProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam,
+		UINT_PTR subclassId, DWORD_PTR referenceData);
+	void UpdateZipShortcutText();
+
+	BYTE m_zipFVirt = 0;
+	WORD m_zipKey = 0;
+
 	TabList *const m_tabList;
 };

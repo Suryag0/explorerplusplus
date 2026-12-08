@@ -57,6 +57,11 @@ void TabsOptionsPage::InitializeControls()
 	{
 		CheckDlgButton(GetDialog(), IDC_TABS_DOUBLECLICKCLOSE, BST_CHECKED);
 	}
+
+	if (m_config->closeWindowOnLastTabClose)
+	{
+		CheckDlgButton(GetDialog(), IDC_TABS_CLOSE_WINDOW_LAST_TAB, BST_CHECKED);
+	}
 }
 
 void TabsOptionsPage::OnCommand(WPARAM wParam, LPARAM lParam)
@@ -70,6 +75,7 @@ void TabsOptionsPage::OnCommand(WPARAM wParam, LPARAM lParam)
 	case IDC_TABS_OPENNEXTTOCURRENT:
 	case IDC_SETTINGS_CHECK_ALWAYSNEWTAB:
 	case IDC_TABS_DOUBLECLICKCLOSE:
+	case IDC_TABS_CLOSE_WINDOW_LAST_TAB:
 		m_settingChangedCallback();
 		break;
 	}
@@ -91,4 +97,7 @@ void TabsOptionsPage::SaveSettings()
 
 	m_config->doubleClickTabClose =
 		(IsDlgButtonChecked(GetDialog(), IDC_TABS_DOUBLECLICKCLOSE) == BST_CHECKED);
+
+	m_config->closeWindowOnLastTabClose =
+		(IsDlgButtonChecked(GetDialog(), IDC_TABS_CLOSE_WINDOW_LAST_TAB) == BST_CHECKED);
 }

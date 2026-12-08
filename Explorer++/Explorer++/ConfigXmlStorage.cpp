@@ -221,6 +221,7 @@ void LoadFromNode(IXMLDOMNode *settingsNode, Config &config)
 	GetBoolSetting(settingsNode, L"TVAutoExpandSelected", config.treeViewAutoExpandSelected);
 	GetBoolSetting(settingsNode, L"UseFullRowSelect", config.useFullRowSelect);
 	GetBoolSetting(settingsNode, L"ShowFolderColumns", config.showFolderColumns);
+	GetBoolSetting(settingsNode, L"CloseWindowOnLastTabClose", config.closeWindowOnLastTabClose);
 	GetTextSetting(settingsNode, L"SevenZipPath", config.sevenZipPath);
 	GetBoolSetting(settingsNode, L"TreeViewDelayEnabled", config.treeViewDelayEnabled);
 	GetEnumSetting(settingsNode, L"ViewModeGlobal", config.defaultFolderSettings.viewMode);
@@ -459,6 +460,8 @@ void SaveToNode(IXMLDOMDocument *xmlDocument, IXMLDOMElement *settingsNode, cons
 		L"UseFullRowSelect", XMLSettings::EncodeBoolValue(config.useFullRowSelect.get()));
 	XMLSettings::WriteStandardSetting(xmlDocument, settingsNode, SETTING_NODE_NAME,
 		L"ShowFolderColumns", XMLSettings::EncodeBoolValue(config.showFolderColumns.get()));
+	XMLSettings::WriteStandardSetting(xmlDocument, settingsNode, SETTING_NODE_NAME,
+		L"CloseWindowOnLastTabClose", XMLSettings::EncodeBoolValue(config.closeWindowOnLastTabClose));
 	XMLSettings::WriteStandardSetting(xmlDocument, settingsNode, SETTING_NODE_NAME,
 		L"SevenZipPath", config.sevenZipPath.c_str());
 	XMLSettings::WriteStandardSetting(xmlDocument, settingsNode, SETTING_NODE_NAME, L"IconTheme",

@@ -351,6 +351,7 @@ void App::SetUpAppServices()
 	m_appServices.SetTabRestorer(&m_tabRestorer);
 	m_appServices.SetThemeManager(&m_themeManager);
 	m_appServices.SetWindowThemeManager(&m_windowThemeManager);
+	ShortcutEditor::GlobalWindowThemeManager() = &m_windowThemeManager;
 	m_appServices.CheckFullyInitialized();
 }
 

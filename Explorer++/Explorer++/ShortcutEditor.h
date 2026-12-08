@@ -7,6 +7,8 @@
 
 #pragma once
 
+#include "WindowThemeManager.h"
+
 #include "AcceleratorManager.h"
 #include "AcceleratorHelper.h"
 #include "AcceleratorMappings.h"
@@ -133,6 +135,14 @@ inline void Save(const AcceleratorManager *manager)
 		file << wstrToUtf8Str(name) << '\t'
 			 << Serialize(manager->GetAccelerators(), static_cast<WORD>(itr->second)) << '\n';
 	}
+}
+
+// The window theme manager of the running app (set once at startup), so that controls added to
+// dialogs later can be themed like the rest.
+inline WindowThemeManager *&GlobalWindowThemeManager()
+{
+	static WindowThemeManager *manager = nullptr;
+	return manager;
 }
 
 // The accelerator manager of the running app (set once at startup), for code outside the editor.

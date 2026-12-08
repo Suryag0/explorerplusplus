@@ -177,30 +177,24 @@ void FilesFoldersOptionsPage::InitializeControls()
 	// Custom: zip selected items (7-Zip path + shortcut).
 	SetDlgItemTextW(GetDialog(), IDC_OPTIONS_SEVENZIP_PATH, m_config->sevenZipPath.c_str());
 
-	BYTE zipFVirt = 0;
-	WORD zipKey = 0;
-
-	if (ShortcutEditor::GetShortcut(L"zip_selected_items", zipFVirt, zipKey))
+	if (!ShortcutEditor::GetShortcut(L"zip_selected_items", m_zipFVirt, m_zipKey))
 	{
-		BYTE hotkeyModifiers = 0;
+		m_zipFVirt = 0;
+		m_zipKey = 0;
+	}
 
-		if (zipFVirt & FSHIFT)
-		{
-			hotkeyModifiers |= HOTKEYF_SHIFT;
-		}
+	HWND zipShortcutEdit = GetDlgItem(GetDialog(), IDC_OPTIONS_ZIP_HOTKEY);
+	SetWindowSubclass(zipShortcutEdit, ZipShortcutProc, 1, reinterpret_cast<DWORD_PTR>(this));
+	UpdateZipShortcutText();
 
-		if (zipFVirt & FCONTROL)
-		{
-			hotkeyModifiers |= HOTKEYF_CONTROL;
-		}
-
-		if (zipFVirt & FALT)
-		{
-			hotkeyModifiers |= HOTKEYF_ALT;
-		}
-
-		SendDlgItemMessageW(GetDialog(), IDC_OPTIONS_ZIP_HOTKEY, HKM_SETHOTKEY,
-			MAKEWORD(zipKey, hotkeyModifiers), 0);
+	// These controls are created after the dialog was themed, so they are themed here.
+	if (auto *windowThemeManager = ShortcutEditor::GlobalWindowThemeManager())
+	{
+		windowThemeManager->ApplyThemeToWindowAndChildren(
+			GetDlgItem(GetDialog(), IDC_OPTIONS_SEVENZIP_PATH));
+		windowThemeManager->ApplyThemeToWindowAndChildren(
+			GetDlgItem(GetDialog(), IDC_OPTIONS_SEVENZIP_BROWSE));
+		windowThemeManager->ApplyThemeToWindowAndChildren(zipShortcutEdit);
 	}
 
 	SetInfoTipControlStates();
@@ -357,6 +351,93 @@ std::wstring FilesFoldersOptionsPage::GetSizeDisplayFormatText(SizeDisplayFormat
 	return m_resourceLoader->LoadString(stringId);
 }
 
+void FilesFoldersOptionsPage::UpdateZipShortcutText()
+{
+	std::wstring text = L"None";
+
+	if (m_zipKey != 0)
+	{
+		text = BuildAcceleratorString(ACCEL{ m_zipFVirt, m_zipKey, 0 });
+	}
+
+	SetDlgItemTextW(GetDialog(), IDC_OPTIONS_ZIP_HOTKEY, text.c_str());
+}
+
+// Records the shortcut that is pressed while the box has the focus. Backspace / Delete clear it.
+LRESULT CALLBACK FilesFoldersOptionsPage::ZipShortcutProc(HWND hwnd, UINT msg, WPARAM wParam,
+	LPARAM lParam, UINT_PTR subclassId, DWORD_PTR referenceData)
+{
+	auto *page = reinterpret_cast<FilesFoldersOptionsPage *>(referenceData);
+
+	switch (msg)
+	{
+	case WM_GETDLGCODE:
+		return DLGC_WANTALLKEYS;
+
+	case WM_CHAR:
+	case WM_SYSCHAR:
+	case WM_KEYUP:
+	case WM_SYSKEYUP:
+		return 0;
+
+	case WM_KEYDOWN:
+	case WM_SYSKEYDOWN:
+	{
+		UINT key = static_cast<UINT>(wParam);
+
+		// A modifier on its own is not a shortcut yet.
+		if (key == VK_SHIFT || key == VK_CONTROL || key == VK_MENU || key == VK_LWIN
+			|| key == VK_RWIN)
+		{
+			return 0;
+		}
+
+		BYTE fVirt = FVIRTKEY;
+
+		if (GetKeyState(VK_SHIFT) & 0x8000)
+		{
+			fVirt |= FSHIFT;
+		}
+
+		if (GetKeyState(VK_CONTROL) & 0x8000)
+		{
+			fVirt |= FCONTROL;
+		}
+
+		if (GetKeyState(VK_MENU) & 0x8000)
+		{
+			fVirt |= FALT;
+		}
+
+		if ((key == VK_BACK || key == VK_DELETE) && fVirt == FVIRTKEY)
+		{
+			page->m_zipFVirt = 0;
+			page->m_zipKey = 0;
+		}
+		else if ((fVirt & FCONTROL) && (fVirt & FALT))
+		{
+			// Ctrl+Alt acts as AltGr on some keyboards.
+			return 0;
+		}
+		else
+		{
+			page->m_zipFVirt = fVirt;
+			page->m_zipKey = static_cast<WORD>(key);
+		}
+
+		page->UpdateZipShortcutText();
+		page->m_settingChangedCallback();
+		return 0;
+	}
+
+	case WM_NCDESTROY:
+		RemoveWindowSubclass(hwnd, ZipShortcutProc, subclassId);
+		break;
+	}
+
+	return DefSubclassProc(hwnd, msg, wParam, lParam);
+}
+
 void FilesFoldersOptionsPage::SaveSettings()
 {
 	// Custom: zip selected items (7-Zip path + shortcut).
@@ -365,28 +446,8 @@ void FilesFoldersOptionsPage::SaveSettings()
 		static_cast<int>(std::size(sevenZipPath)));
 	m_config->sevenZipPath = sevenZipPath;
 
-	LRESULT hotkeyValue = SendDlgItemMessageW(GetDialog(), IDC_OPTIONS_ZIP_HOTKEY, HKM_GETHOTKEY, 0, 0);
-	BYTE hotkeyKey = LOBYTE(hotkeyValue);
-	BYTE hotkeyModifiers = HIBYTE(hotkeyValue);
-	BYTE zipFVirt = FVIRTKEY;
-
-	if (hotkeyModifiers & HOTKEYF_SHIFT)
-	{
-		zipFVirt |= FSHIFT;
-	}
-
-	if (hotkeyModifiers & HOTKEYF_CONTROL)
-	{
-		zipFVirt |= FCONTROL;
-	}
-
-	if (hotkeyModifiers & HOTKEYF_ALT)
-	{
-		zipFVirt |= FALT;
-	}
-
-	// An empty shortcut box removes the shortcut.
-	ShortcutEditor::SetShortcut(L"zip_selected_items", zipFVirt, hotkeyKey);
+	// An empty shortcut box (key = 0) removes the shortcut.
+	ShortcutEditor::SetShortcut(L"zip_selected_items", m_zipFVirt, m_zipKey);
 
 	HWND hCBSize;
 	int iSel;

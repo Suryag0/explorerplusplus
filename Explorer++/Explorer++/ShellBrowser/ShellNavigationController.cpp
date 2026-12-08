@@ -9,6 +9,7 @@
 #include "NavigationManager.h"
 #include "NavigationRequest.h"
 #include "PreservedHistoryEntry.h"
+#include "../Helper/Pidl.h"
 #include "../Helper/ShellHelper.h"
 
 ShellNavigationController::ShellNavigationController(const ShellBrowser *shellBrowser,
@@ -114,15 +115,33 @@ void ShellNavigationController::OnNavigationCommitted(const NavigationRequest *r
 	}
 }
 
+// Custom: "This PC" is treated as the top: going up from it does nothing.
+static bool IsThisPc(PCIDLIST_ABSOLUTE pidl)
+{
+	PidlAbsolute thisPc;
+
+	if (FAILED(SHGetKnownFolderIDList(FOLDERID_ComputerFolder, 0, nullptr, PidlOutParam(thisPc))))
+	{
+		return false;
+	}
+
+	return ILIsEqual(pidl, thisPc.Raw()) != FALSE;
+}
+
 bool ShellNavigationController::CanGoUp() const
 {
 	auto *currentEntry = GetCurrentEntry();
-	return !IsNamespaceRoot(currentEntry->GetPidl().Raw());
+	return !IsNamespaceRoot(currentEntry->GetPidl().Raw()) && !IsThisPc(currentEntry->GetPidl().Raw());
 }
 
 void ShellNavigationController::GoUp()
 {
 	auto *currentEntry = GetCurrentEntry();
+
+	if (IsThisPc(currentEntry->GetPidl().Raw()))
+	{
+		return;
+	}
 
 	unique_pidl_absolute pidlParent;
 	HRESULT hr = GetVirtualParentPath(currentEntry->GetPidl().Raw(), wil::out_param(pidlParent));

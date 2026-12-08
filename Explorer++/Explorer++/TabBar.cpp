@@ -24,6 +24,7 @@
 #include "TabStorage.h"
 #include "../Helper/DpiCompatibility.h"
 #include "../Helper/ScopedStopSource.h"
+#include "../Helper/Pidl.h"
 #include "../Helper/ShellHelper.h"
 #include "../Helper/WeakPtrFactory.h"
 #include <boost/algorithm/string.hpp>
@@ -422,6 +423,23 @@ bool TabBar::CloseTab(const Tab &tab, CloseMode closeMode)
 {
 	if (!CanCloseTab(tab) && closeMode == CloseMode::Normal)
 	{
+		return false;
+	}
+
+	// Custom: closing the last tab doesn't close Explorer++ (unless the option says so). The tab
+	// goes to This PC instead, so there is always a tab. Closing the window itself uses the Force
+	// mode, so that still works.
+	if (closeMode == CloseMode::Normal && m_tabs.size() == 1 && !m_config->closeWindowOnLastTabClose)
+	{
+		PidlAbsolute thisPc;
+
+		if (SUCCEEDED(SHGetKnownFolderIDList(FOLDERID_ComputerFolder, 0, nullptr,
+				PidlOutParam(thisPc))))
+		{
+			auto navigateParams = NavigateParams::Normal(thisPc.Raw());
+			tab.GetShellBrowser()->GetNavigationController()->Navigate(navigateParams);
+		}
+
 		return false;
 	}
 
