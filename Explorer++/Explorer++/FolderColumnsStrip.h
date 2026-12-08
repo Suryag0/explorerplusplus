@@ -571,6 +571,16 @@ private:
 			/ 1000;
 
 		SetWindowTheme(list, luminance < 128 ? L"ItemsView" : L"Explorer", nullptr);
+
+		HWND header = ListView_GetHeader(list);
+
+		if (header)
+		{
+			// Dark header like the main list's; the width of this column is not user-resizable.
+			SetWindowTheme(header, L"ItemsView", nullptr);
+			SetWindowLongPtrW(header, GWL_STYLE,
+				GetWindowLongPtrW(header, GWL_STYLE) | HDS_NOSIZING);
+		}
 		SendMessageW(list, WM_SETFONT, reinterpret_cast<WPARAM>(m_lastFont), TRUE);
 		SendMessageW(list, LVM_SETIMAGELIST, LVSIL_SMALL, reinterpret_cast<LPARAM>(m_lastImageList));
 		ListView_SetBkColor(list, m_lastBackground);
@@ -587,7 +597,7 @@ private:
 
 			HWND list = CreateWindowExW(0, WC_LISTVIEWW, L"",
 				WS_CHILD | WS_CLIPSIBLINGS | LVS_REPORT | LVS_OWNERDATA | LVS_SINGLESEL
-					| LVS_SHOWSELALWAYS | LVS_NOCOLUMNHEADER | LVS_NOSORTHEADER,
+					| LVS_SHOWSELALWAYS | LVS_NOSORTHEADER,
 				0, 0, 10, 10, m_hwnd, reinterpret_cast<HMENU>(id), GetModuleHandle(nullptr),
 				nullptr);
 
@@ -595,8 +605,11 @@ private:
 				LVS_EX_FULLROWSELECT | LVS_EX_DOUBLEBUFFER | LVS_EX_LABELTIP);
 
 			LVCOLUMNW column = {};
-			column.mask = LVCF_WIDTH;
+			// Same "Name" header as the main list, so the rows of all columns start at the same height.
+			wchar_t headerText[] = L"Name";
+			column.mask = LVCF_WIDTH | LVCF_TEXT;
 			column.cx = Scale(COLUMN_WIDTH);
+			column.pszText = headerText;
 			SendMessageW(list, LVM_INSERTCOLUMNW, 0, reinterpret_cast<LPARAM>(&column));
 
 			m_lists.push_back(list);
