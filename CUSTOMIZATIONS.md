@@ -76,3 +76,12 @@ Har custom feature: kya kiya, kaunsi files badli/judi, aur kyun.
 - Options > Appearance checkbox "Show parent folders as columns on the left" (`Config.h` `showFolderColumns`, `ConfigXmlStorage.cpp`, `AppearanceOptionsPage.cpp`, `Explorer++.rc`, `resource.h` `IDC_OPTIONS_FOLDER_COLUMNS`). Unchecked = only the open folder, like before.
 - "Always open in new tab" forced off (`App.cpp`). Size label "B" instead of "bytes" (`StringHelper.cpp`).
 - `get_build.py` (project root) downloads the latest build into `explorerpp_custom_x64`.
+
+### Round 6 - UI polish (pehla pass)
+- Breadcrumb poora address bar cover karta hai; combo ka folder icon khud draw hota hai (`Breadcrumb.h` `Reposition`, `ReadComboIcon`, `IconWidth`). Pehle icon + text ka hissa aur upar-neeche ki patli strip dikh rahi thi.
+- In-app toast: window ke bottom-center me (`parentRect.bottom - height - 64`), 0.5 sec me gayab (`Toast.h` `HIDE_AFTER_MS` 3500 -> 500).
+- Naya dark palette (`DarkModeColorProvider.h`): background 32 -> 28, border 120 -> 48, selected grey 100 -> accent tint `RGB(48,76,126)`, hot row 71 -> 38, tab bar/background thoda gehra.
+- Light theme me selected row ka halka accent tint `RGB(214,230,253)` (`LightModeColorProvider.cpp`).
+- Selected row ke left edge par 3 px accent bar, saare view modes me (`ListView.cpp` `CDDS_ITEMPOSTPAINT` + `CDRF_NOTIFYPOSTPAINT` har `ITEMPREPAINT` return path me).
+- Roomier rows: font ke hisaab se height + thoda room (`ListView.cpp` `SetCustomRowHeight`, `ShellBrowserImpl.h`); `WM_SETFONT` / `WM_DPICHANGED` par refresh.
+- `build_and_get.py` (project root): commit + push + build wait + exe download `D:\Temp\Explore++`.
