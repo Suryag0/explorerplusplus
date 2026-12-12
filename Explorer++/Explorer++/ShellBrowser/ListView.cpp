@@ -94,7 +94,7 @@ LRESULT ShellBrowserImpl::ListViewProc(HWND hwnd, UINT uMsg, WPARAM wParam, LPAR
 		return result;
 	}
 
-	case WM_DPICHANGED_AFTERPARENT:
+	case WM_DPICHANGED:
 		SetCustomRowHeight();
 		break;
 
@@ -1992,7 +1992,7 @@ void ShellBrowserImpl::SetCustomRowHeight()
 		// The icon of a row (and the default row) is a little taller than the text, so the row is
 		// based on the font height plus a fixed amount of breathing room.
 		int rowHeight = metric.tmHeight + metric.tmExternalLeading + MulDiv(10, metric.tmHeight, 16);
-		ListView_SetItemHeight(m_listView, rowHeight);
+		SendMessageW(m_listView, LVM_SETITEMHEIGHT, 0, static_cast<LPARAM>(rowHeight));
 	}
 
 	SelectObject(dc, oldFont);
