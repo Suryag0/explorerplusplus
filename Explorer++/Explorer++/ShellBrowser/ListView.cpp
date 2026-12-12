@@ -1780,6 +1780,7 @@ LRESULT ShellBrowserImpl::OnListViewCustomDraw(NMLVCUSTOMDRAW *listViewCustomDra
 
 	// Custom: small "Filter: ..." label at the bottom right while a type-to-filter is active.
 	case CDDS_POSTPAINT:
+	{
 		// Custom: the theme draws thin vertical lines between the columns in the empty area below the
 		// last row. That area is painted over with the background color (tried and checked in the
 		// sandbox folder first).
@@ -1885,6 +1886,7 @@ LRESULT ShellBrowserImpl::OnListViewCustomDraw(NMLVCUSTOMDRAW *listViewCustomDra
 			SelectObject(hdc, oldFont);
 		}
 		break;
+	}
 
 	// Custom: a thin accent bar on the left edge of each selected row (OneCommander / rustyfiles
 	// style). Drawn after the row, so the cell paint can't cover it.
