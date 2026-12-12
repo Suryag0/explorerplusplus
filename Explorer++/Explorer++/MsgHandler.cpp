@@ -382,8 +382,9 @@ void Explorerplusplus::UpdateLayout()
 	SetWindowPos(m_view.GetBrowserPaneView()->GetTabBarBackingView()->GetHWND(), nullptr,
 		tabBackingLeft, tabTop, tabBackingWidth, tabWindowHeight, showFlags);
 
-	SetWindowPos(GetActivePane()->GetTabBar()->GetView()->GetHWND(), nullptr, 0, 0, tabBackingWidth,
-		tabWindowHeight, SWP_SHOWWINDOW | SWP_NOZORDER);
+	SetWindowPos(GetActivePane()->GetTabBar()->GetView()->GetHWND(), nullptr, 0, 0,
+		std::max(0, tabBackingWidth - TabBarBackingView::NEW_TAB_BUTTON_WIDTH), tabWindowHeight,
+		SWP_SHOWWINDOW | SWP_NOZORDER);
 
 	int foldersPaneTop;
 

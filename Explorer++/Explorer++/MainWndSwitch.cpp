@@ -6,6 +6,7 @@
 #include "Explorer++.h"
 #include "Config.h"
 #include "NewFolderDialog.h"
+#include "Toast.h"
 #include "ZipSelection.h"
 #include "AddressBar.h"
 #include "AddressBarView.h"
@@ -85,7 +86,8 @@ LRESULT Explorerplusplus::HandleMenuOrToolbarButtonOrAccelerator(UINT id, UINT n
 
 	// Custom: Shift+Enter (zip the selected items with 7-Zip).
 	case IDM_CUSTOM_ZIP_SELECTION:
-		ZipSelection::Run(GetActiveShellBrowserImpl(), m_config->sevenZipPath);
+		ZipSelection::Run(m_hwnd, GetActiveShellBrowserImpl(), m_config->sevenZipPath,
+			IDM_VIEW_REFRESH);
 		break;
 
 	case IDM_FILE_CLOSETAB:
@@ -140,6 +142,14 @@ LRESULT Explorerplusplus::HandleMenuOrToolbarButtonOrAccelerator(UINT id, UINT n
 	case IDM_VIEW_SHOWHIDDENFILES:
 	case IDM_VIEW_REFRESH:
 		m_commandController.ExecuteCommand(id);
+
+		// Custom: a small in-app notification when file / folder paths were copied.
+		if (id == IDM_FILE_COPYFOLDERPATH || id == IDM_FILE_COPYITEMPATH
+			|| id == IDM_FILE_COPYUNIVERSALFILEPATHS)
+		{
+			Toast::Show(L"Copied to clipboard");
+		}
+
 		break;
 
 	case IDM_SORTBY_MORE:

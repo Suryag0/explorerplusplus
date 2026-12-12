@@ -16,6 +16,9 @@ public:
 
 	void SetDelegate(TabBarBackingViewDelegate *delegate);
 
+	// Custom (Surya fork): width of the fixed "+" (new tab) button at the right end of the tab bar.
+	static constexpr int NEW_TAB_BUTTON_WIDTH = 34;
+
 private:
 	static constexpr wchar_t CLASS_NAME[] = L"Explorer++TabBackingWindowClass";
 
@@ -31,7 +34,11 @@ private:
 	void OnPaint();
 	void OnPrintClient(HDC hdc);
 	void PerformPaint(const PAINTSTRUCT &ps);
+	RECT GetNewTabButtonRect() const;
+	void SetNewTabButtonHot(bool hot);
 
 	const ThemeManager *const m_themeManager;
 	TabBarBackingViewDelegate *m_delegate = nullptr;
+	bool m_newTabHot = false;
+	bool m_trackingMouse = false;
 };

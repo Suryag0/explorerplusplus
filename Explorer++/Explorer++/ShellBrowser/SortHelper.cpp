@@ -5,8 +5,12 @@
 #include "stdafx.h"
 #include "SortHelper.h"
 #include "ItemData.h"
+#include "../EverythingClient.h"
 #include <wil/common.h>
 #include <propvarutil.h>
+#include <mutex>
+#include <string>
+#include <unordered_map>
 
 int SortByName(const BasicItemInfo_t &itemInfo1, const BasicItemInfo_t &itemInfo2,
 	const GlobalFolderSettings &globalFolderSettings)
@@ -44,6 +48,49 @@ int SortByName(const BasicItemInfo_t &itemInfo1, const BasicItemInfo_t &itemInfo
 	{
 		return StrCmpIW(name1.c_str(), name2.c_str());
 	}
+}
+
+namespace
+{
+
+// Custom: folder size (bytes) for sorting. A sort compares each folder many times, so sizes are
+// cached for a few seconds (one Everything query per folder per sort). Unknown size = 0.
+ULONGLONG GetFolderSizeForSort(const std::wstring &path)
+{
+	struct CacheEntry
+	{
+		ULONGLONG size;
+		ULONGLONG tick;
+	};
+
+	static std::unordered_map<std::wstring, CacheEntry> cache;
+	static std::mutex cacheMutex;
+
+	ULONGLONG now = GetTickCount64();
+
+	{
+		std::lock_guard<std::mutex> lock(cacheMutex);
+		auto itr = cache.find(path);
+
+		if (itr != cache.end() && now - itr->second.tick < 5000)
+		{
+			return itr->second.size;
+		}
+
+		if (cache.size() > 20000)
+		{
+			cache.clear();
+		}
+	}
+
+	auto result = EverythingClient::GetFolderSize(path);
+	ULONGLONG size = result.status == EverythingClient::Status::Ok ? result.size : 0;
+
+	std::lock_guard<std::mutex> lock(cacheMutex);
+	cache[path] = { size, now };
+	return size;
+}
+
 }
 
 int SortBySize(const BasicItemInfo_t &itemInfo1, const BasicItemInfo_t &itemInfo2)
@@ -89,8 +136,9 @@ int SortBySize(const BasicItemInfo_t &itemInfo1, const BasicItemInfo_t &itemInfo
 		size1 = itr1->second;
 		size2 = itr2->second;*/
 
-		size1 = 0;
-		size2 = 0;
+		// Custom: compare the real folder sizes (from Everything), not 0 / not the text.
+		size1 = GetFolderSizeForSort(itemInfo1.getFullPath());
+		size2 = GetFolderSizeForSort(itemInfo2.getFullPath());
 	}
 	else
 	{

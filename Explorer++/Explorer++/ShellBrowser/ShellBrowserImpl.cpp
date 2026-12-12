@@ -1404,6 +1404,14 @@ void ShellBrowserImpl::CreateNewFolder()
 			SetFocus(m_listView);
 
 			QueueRename(pidl);
+
+			// Custom: don't wait for the folder watcher. If the new folder isn't in the list yet, it
+			// is added right here (the queued rename then starts as soon as it is in the list). If
+			// the watcher reports it later as well, the duplicate is ignored.
+			if (!MaybeGetItemIndex(pidl) && !GetItemInternalIndexForPidl(pidl))
+			{
+				OnItemAdded(pidl);
+			}
 		});
 
 	auto newFolderName = m_resourceLoader->LoadString(IDS_NEW_FOLDER_NAME);

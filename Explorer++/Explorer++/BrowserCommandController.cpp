@@ -480,14 +480,9 @@ void BrowserCommandController::ExecuteCommand(int command, OpenFolderDisposition
 
 	case IDA_ADDRESSBAR:
 	{
-		// Custom: the address bar is normally hidden. Show it, select all the text, and hide it
-		// again when it loses focus.
-		auto *config = m_config;
-		AddressBarAutoHide::LostFocusCallback() = [config] { config->showAddressBar = false; };
-
-		m_config->showAddressBar = true;
-		m_browser->GetView()->GetAddressBarView()->Focus();
-		m_browser->GetView()->GetAddressBarView()->SelectAllText();
+		// Custom: the address bar shows a breadcrumb; this brings back the normal text box with all
+		// the text selected.
+		m_browser->GetView()->GetAddressBarView()->RequestEdit();
 	}
 	break;
 

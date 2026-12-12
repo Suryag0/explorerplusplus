@@ -33,6 +33,9 @@ public:
 	int GetHeight() const override;
 
 	void Focus();
+
+	// Custom: Ctrl+L / Alt+D: the text box with all the text selected (the breadcrumb goes away).
+	void RequestEdit();
 	std::wstring GetText() const;
 	bool IsTextModified() const;
 	void SelectAllText();

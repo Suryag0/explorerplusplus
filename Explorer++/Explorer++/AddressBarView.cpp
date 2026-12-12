@@ -12,6 +12,42 @@
 #include "../Helper/WindowSubclass.h"
 #include <Shlwapi.h>
 
+// Custom: true if the text is exactly what is on the clipboard (so a whole path was pasted, not a
+// piece in the middle of other text).
+static bool TextEqualsClipboard(const std::wstring &text)
+{
+	std::wstring clipboardText;
+
+	if (OpenClipboard(nullptr))
+	{
+		HANDLE data = GetClipboardData(CF_UNICODETEXT);
+
+		if (data)
+		{
+			auto *characters = static_cast<const wchar_t *>(GlobalLock(data));
+
+			if (characters)
+			{
+				clipboardText = characters;
+				GlobalUnlock(data);
+			}
+		}
+
+		CloseClipboard();
+	}
+
+	auto trim = [](std::wstring value)
+	{
+		const wchar_t *whitespace = L" \t\r\n";
+		size_t first = value.find_first_not_of(whitespace);
+		size_t last = value.find_last_not_of(whitespace);
+		return first == std::wstring::npos ? std::wstring() : value.substr(first, last - first + 1);
+	};
+
+	std::wstring trimmedClipboard = trim(clipboardText);
+	return !trimmedClipboard.empty() && trim(text) == trimmedClipboard;
+}
+
 AddressBarView::AddressBarView(ViewBase *parent, const Config *config) :
 	ViewBase(CreateAddressBar(parent)),
 	m_fontSetter(GetHWND(), config)
@@ -80,7 +116,31 @@ LRESULT AddressBarView::EditSubclass(HWND hwnd, UINT msg, WPARAM wParam, LPARAM 
 		{
 			m_delegate->OnFocused();
 		}
+
+		// Custom: the text box is in use, so the breadcrumb goes away.
+		if (AddressBarAutoHide::GotFocusCallback())
+		{
+			AddressBarAutoHide::GotFocusCallback()();
+		}
 		break;
+
+	// Custom: pasting a whole path opens it right away (as if Enter was pressed).
+	case WM_PASTE:
+	{
+		LRESULT result = DefSubclassProc(hwnd, msg, wParam, lParam);
+		PostMessageW(hwnd, WM_APP + 61, 0, 0);
+		return result;
+	}
+
+	case WM_APP + 61:
+	{
+		if (m_delegate && TextEqualsClipboard(GetWindowString(GetHWND())))
+		{
+			m_delegate->OnKeyPressed(VK_RETURN);
+		}
+
+		return 0;
+	}
 
 	// Custom: hide the address bar again (see AddressBarAutoHide.h).
 	case WM_KILLFOCUS:
@@ -144,6 +204,12 @@ void AddressBarView::Focus()
 	}
 
 	SetFocus(GetHWND());
+}
+
+void AddressBarView::RequestEdit()
+{
+	Focus();
+	SelectAllText();
 }
 
 std::wstring AddressBarView::GetText() const

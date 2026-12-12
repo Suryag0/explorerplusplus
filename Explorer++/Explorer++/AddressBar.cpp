@@ -4,6 +4,7 @@
 
 #include "stdafx.h"
 #include "AddressBar.h"
+#include "AddressBarAutoHide.h"
 #include "BrowserWindow.h"
 #include "IconFetcher.h"
 #include "NavigationHelper.h"
@@ -16,6 +17,7 @@
 #include "Tab.h"
 #include "TabEvents.h"
 #include "TestHelper.h"
+#include "Toast.h"
 #include "../Helper/DragDropHelper.h"
 #include "../Helper/Helper.h"
 #include "../Helper/ShellHelper.h"
@@ -36,6 +38,13 @@ AddressBar::AddressBar(AddressBarView *view, BrowserWindow *browser, TabEvents *
 	Initialize(tabEvents, shellBrowserEvents, navigationEvents);
 }
 
+AddressBar::~AddressBar()
+{
+	// Custom: these callbacks point to this object.
+	AddressBarAutoHide::GotFocusCallback() = nullptr;
+	AddressBarAutoHide::LostFocusCallback() = nullptr;
+}
+
 void AddressBar::Initialize(TabEvents *tabEvents, ShellBrowserEvents *shellBrowserEvents,
 	NavigationEvents *navigationEvents)
 {
@@ -52,6 +61,59 @@ void AddressBar::Initialize(TabEvents *tabEvents, ShellBrowserEvents *shellBrows
 	m_connections.push_back(navigationEvents->AddCommittedObserver(
 		std::bind_front(&AddressBar::OnNavigationCommitted, this),
 		NavigationEventScope::ForActiveShellBrowser(*m_browser)));
+
+	// Custom: breadcrumb (clickable path) on top of the text box. The text box (all text selected)
+	// comes back with Ctrl+L / Alt+D, with a click on the empty part of the breadcrumb, or with the
+	// drop-down; the breadcrumb returns when the text box loses the focus.
+	m_breadcrumb = std::make_unique<Breadcrumb>(
+		m_view->GetHWND(),
+		[this](const std::wstring &path, bool newTab)
+		{
+			if (newTab)
+			{
+				m_browser->OpenItem(path, OpenFolderDisposition::ForegroundTab);
+			}
+			else
+			{
+				NavigateCurrentTab(path, L"");
+			}
+
+			m_browser->FocusActiveTab();
+		},
+		[this] { m_view->RequestEdit(); });
+
+	AddressBarAutoHide::GotFocusCallback() = [this] { m_breadcrumb->SetShown(false); };
+	AddressBarAutoHide::LostFocusCallback() = [this]
+	{
+		m_view->RevertText();
+		m_breadcrumb->SetShown(true);
+	};
+}
+
+// Custom: opens the folder in the current tab (the file is selected if given and it exists).
+void AddressBar::NavigateCurrentTab(const std::wstring &folderPath, const std::wstring &fileToSelect)
+{
+	PidlAbsolute folderPidl;
+
+	if (FAILED(SHParseDisplayName(folderPath.c_str(), nullptr, PidlOutParam(folderPidl), 0, nullptr)))
+	{
+		return;
+	}
+
+	auto navigateParams = NavigateParams::Normal(folderPidl.Raw());
+
+	if (!fileToSelect.empty())
+	{
+		PidlAbsolute filePidl;
+
+		if (SUCCEEDED(SHParseDisplayName(fileToSelect.c_str(), nullptr, PidlOutParam(filePidl), 0,
+				nullptr)))
+		{
+			navigateParams.itemsToSelect = { filePidl };
+		}
+	}
+
+	m_browser->GetActiveShellBrowser()->GetNavigationController()->Navigate(navigateParams);
 }
 
 AddressBarView *AddressBar::GetView()
@@ -126,6 +188,55 @@ void AddressBar::OnEnterPressed()
 			fileToSelect = pathToOpen;
 			pathToOpen = parentPath.wstring();
 		}
+	}
+
+	// Custom: a path that doesn't exist. The closest folder that does exist is opened, and a message
+	// says what was missing (for a missing file, the first item of its folder is selected, which
+	// is what a normal navigation does).
+	if (attributes == INVALID_FILE_ATTRIBUTES && pathToOpen.size() >= 3 && iswalpha(pathToOpen[0])
+		&& pathToOpen[1] == L':')
+	{
+		namespace fs = std::filesystem;
+		std::error_code error;
+		fs::path typedPath(pathToOpen);
+		fs::path existing = typedPath;
+		std::wstring missingName;
+
+		while (!existing.empty() && !fs::is_directory(existing, error))
+		{
+			fs::path parent = existing.parent_path();
+
+			if (parent == existing)
+			{
+				// Not even the drive exists.
+				existing.clear();
+				break;
+			}
+
+			missingName = existing.filename().wstring();
+			existing = parent;
+		}
+
+		if (existing.empty())
+		{
+			Toast::Show(L"Path not found: " + pathToOpen);
+			m_browser->FocusActiveTab();
+			return;
+		}
+
+		bool onlyFileMissing = (existing == typedPath.parent_path() && typedPath.has_extension());
+
+		if (onlyFileMissing)
+		{
+			Toast::Show(L"File not found: " + pathToOpen);
+		}
+		else
+		{
+			Toast::Show(L"Folder \"" + missingName + L"\" not found");
+		}
+
+		pathToOpen = existing.wstring();
+		fileToSelect.clear();
 	}
 
 	auto disposition = DetermineOpenDisposition(false, IsKeyDown(VK_CONTROL), IsKeyDown(VK_SHIFT));
@@ -227,6 +338,11 @@ void AddressBar::UpdateTextAndIcon(const ShellBrowser *shellBrowser, IconUpdateT
 
 	auto fullPathForDisplay = GetFolderPathForDisplayWithFallback(pidl.Raw());
 	m_view->UpdateTextAndIcon(fullPathForDisplay, iconIndex);
+
+	if (m_breadcrumb)
+	{
+		m_breadcrumb->SetPath(fullPathForDisplay);
+	}
 }
 
 concurrencpp::null_result AddressBar::RetrieveUpdatedIcon(WeakPtr<AddressBar> weakSelf,

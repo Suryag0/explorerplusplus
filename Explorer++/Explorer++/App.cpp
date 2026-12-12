@@ -182,8 +182,8 @@ void App::LoadSettings(std::vector<WindowStorageData> &windows)
 		appStorage->LoadConfig(m_config);
 	}
 
-	// Custom: the address bar starts hidden (Ctrl+L or Alt+D show it).
-	m_config.showAddressBar = false;
+	// Custom: the address bar is always visible (with the breadcrumb).
+	m_config.showAddressBar = true;
 
 	// Custom: folders open in the same tab (the "always open in new tab" option is not used).
 	m_config.alwaysOpenNewTab = false;

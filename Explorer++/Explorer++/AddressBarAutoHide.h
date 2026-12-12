@@ -1,6 +1,8 @@
-// Custom (Surya fork): the address bar is hidden. Ctrl+L / Alt+D show it (all text selected) and it
-// hides again when it loses focus (after Enter, Esc or a click elsewhere).
-// Header-only on purpose; the callback is set when the address bar is shown.
+// Custom (Surya fork): the address bar shows a breadcrumb (clickable path) while the text box isn't
+// used. These callbacks tell the AddressBar class when the text box gets / loses the focus, so it can
+// hide / show the breadcrumb. (Ctrl+L / Alt+D, a click on the empty part of the breadcrumb and the
+// drop-down all just focus the text box.)
+// Header-only on purpose.
 
 #pragma once
 
@@ -10,6 +12,12 @@ namespace AddressBarAutoHide
 {
 
 inline std::function<void()> &LostFocusCallback()
+{
+	static std::function<void()> callback;
+	return callback;
+}
+
+inline std::function<void()> &GotFocusCallback()
 {
 	static std::function<void()> callback;
 	return callback;

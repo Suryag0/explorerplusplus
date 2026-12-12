@@ -10,7 +10,9 @@
 #include "ApplicationToolbar.h"
 #include "Bookmarks/UI/BookmarksToolbar.h"
 #include "BookmarkCards.h"
+#include "Breadcrumb.h"
 #include "FolderColumnsStrip.h"
+#include "Toast.h"
 #include "BrowserList.h"
 #include "Config.h"
 #include "DisplayWindow.h"
@@ -279,6 +281,10 @@ void Explorerplusplus::CreateFolderControls()
 	FolderColumnsStrip::Create(m_view.GetHWND(), this, m_appServices,
 		[this]()
 		{ ScheduleUpdateLayout(m_weakPtrFactory.GetWeakPtr(), m_appServices->GetRuntime()); });
+
+	// Custom: in-app notifications (zip started / done, paths copied).
+	Toast::Create(m_view.GetHWND(), m_appServices->GetThemeManager());
+	Breadcrumb::SetThemeManager(m_appServices->GetThemeManager());
 }
 
 void Explorerplusplus::OnFoldersPaneResizeRequested(int updatedWidth)

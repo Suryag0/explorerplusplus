@@ -6,6 +6,7 @@
 
 #include "AddressBarView.h"
 #include "AddressBarViewDelegate.h"
+#include "Breadcrumb.h"
 #include "BrowserCommandTarget.h"
 #include "RebarBand.h"
 #include "ScopedBrowserCommandTarget.h"
@@ -40,6 +41,7 @@ public:
 	AddressBar(AddressBarView *view, BrowserWindow *browser, TabEvents *tabEvents,
 		ShellBrowserEvents *shellBrowserEvents, NavigationEvents *navigationEvents,
 		const Runtime *runtime, IconFetcher *iconFetcher);
+	~AddressBar();
 
 	// RebarBand
 	AddressBarView *GetView() override;
@@ -71,6 +73,7 @@ private:
 	void OnFocused() override;
 
 	void OnEnterPressed();
+	void NavigateCurrentTab(const std::wstring &folderPath, const std::wstring &fileToSelect);
 	void OnEscapePressed();
 	void OnTabSelected(const Tab &tab, const Tab *optPreviousTab);
 	void OnNavigationCommitted(const NavigationRequest *request);
@@ -98,6 +101,7 @@ private:
 	ScopedBrowserCommandTarget m_commandTarget;
 	std::vector<boost::signals2::scoped_connection> m_connections;
 	std::unique_ptr<ScopedStopSource> m_scopedStopSource;
+	std::unique_ptr<Breadcrumb> m_breadcrumb;
 
 	// This will only contain a non-empty value while a drop is in progress.
 	DroppedData m_droppedData;

@@ -2,7 +2,11 @@
 // Header-only on purpose (no vcxproj change -> fewer upstream merge conflicts).
 //
 // Colors can be changed in "agecolors.txt" (next to the exe). The file is created with defaults on
-// first use. Format: name=R,G,B (the age names are the box colors). "barthreshold" is the percent
+// first use. Box colors are a smooth gradient between "stop" lines:
+//   stop=<age>,R,G,B        age = number + unit: min, h, d, mo (30 days), y.  Example: stop=10min,240,160,150
+// Between two stops the color is blended smoothly; before the first / after the last stop it stays
+// the same. Add, remove or change stops freely (they are sorted by age).
+// Other lines: name=R,G,B for bar, barfull, selection, selectiontext; "barthreshold" is the percent
 // from which the "% full" bar uses the "barfull" color.
 
 #pragma once
@@ -17,33 +21,41 @@
 #include <filesystem>
 #include <fstream>
 #include <string>
+#include <vector>
 
 namespace AgeColumns
 {
 
-// Age buckets, from newest to oldest.
-enum Bucket
+struct Stop
 {
-	Minutes = 0, // < 1 hour
-	Hours,       // < 1 day
-	Days,        // < 7 days
-	Weeks,       // < 30 days
-	Months,      // < 1 year
-	Years,       // older
-	Count
+	ULONGLONG seconds;
+	COLORREF color;
 };
 
-inline const char *const BUCKET_NAMES[Count] = { "minutes", "hours", "days", "weeks", "months",
-	"years" };
+// Default gradient: red (<=10 min) -> green (1 to 10 days) -> yellow (30 days) -> grey (1 year+).
+inline const char *const DEFAULT_STOPS[] = {
+	"0min,240,160,150",  // newest: red
+	"10min,240,160,150", // red until 10 minutes
+	"30min,240,175,148", // 2 slots up to 1 hour
+	"1h,240,190,145",
+	"3h,238,205,140",    // 2 slots up to a day
+	"5h,225,212,138",
+	"10h,190,212,140",
+	"1d,150,208,140",    // green
+	"10d,140,205,140",   // green stays 1 - 10 days
+	"20d,190,210,130",   // 3 slots up to a month
+	"30d,240,215,120",   // yellow
+	"3mo,230,208,125",   // 4 slots up to a year, yellow slowly to grey
+	"6mo,218,200,140",
+	"9mo,208,198,165",
+	"12mo,200,200,200",  // grey
+};
 
-inline const COLORREF DEFAULT_COLORS[Count] = { RGB(120, 200, 120), RGB(130, 200, 230),
-	RGB(170, 190, 240), RGB(240, 200, 130), RGB(240, 160, 150), RGB(200, 200, 200) };
-
-inline const char *const FILE_MARKER = "# agecolors v2 (box colors of the ago columns, % full bar)";
+inline const char *const FILE_MARKER = "# agecolors v3 (smooth gradient stops of the ago columns, % full bar)";
 
 struct Settings
 {
-	COLORREF colors[Count];
+	std::vector<Stop> stops;
 	COLORREF bar = RGB(0, 120, 215);
 	COLORREF barFull = RGB(215, 60, 60);
 	int barThreshold = 90;
@@ -104,39 +116,6 @@ inline std::wstring FormatAgo(const FILETIME &fileTime)
 	return std::to_wstring(std::max<ULONGLONG>(1, days / 365)) + L"y";
 }
 
-inline Bucket GetBucket(const FILETIME &fileTime)
-{
-	ULONGLONG hours = GetAgeInSeconds(fileTime) / 3600;
-	ULONGLONG days = hours / 24;
-
-	if (hours < 1)
-	{
-		return Minutes;
-	}
-
-	if (days < 1)
-	{
-		return Hours;
-	}
-
-	if (days < 7)
-	{
-		return Days;
-	}
-
-	if (days < 30)
-	{
-		return Weeks;
-	}
-
-	if (days < 365)
-	{
-		return Months;
-	}
-
-	return Years;
-}
-
 inline std::filesystem::path GetColorFilePath()
 {
 	std::filesystem::path filePath(GetCurrentProcessPath());
@@ -151,6 +130,76 @@ inline void WriteColor(std::ofstream &output, const char *name, COLORREF color)
 		   << "\n";
 }
 
+// "10min", "5h", "3mo" ... -> seconds. Returns false if it can't be read.
+inline bool ParseAge(const std::string &text, ULONGLONG &seconds)
+{
+	char *end = nullptr;
+	double number = std::strtod(text.c_str(), &end);
+
+	if (end == text.c_str() || number < 0)
+	{
+		return false;
+	}
+
+	std::string unit(end);
+	unit.erase(std::remove_if(unit.begin(), unit.end(), [](char c) { return c == ' ' || c == '\t'; }),
+		unit.end());
+
+	double factor = 0;
+
+	if (unit == "min" || unit == "m" || unit == "'")
+	{
+		factor = 60;
+	}
+	else if (unit == "h")
+	{
+		factor = 3600;
+	}
+	else if (unit == "d")
+	{
+		factor = 86400;
+	}
+	else if (unit == "mo")
+	{
+		factor = 86400.0 * 30;
+	}
+	else if (unit == "y")
+	{
+		factor = 86400.0 * 365;
+	}
+	else
+	{
+		return false;
+	}
+
+	seconds = static_cast<ULONGLONG>(number * factor);
+	return true;
+}
+
+// "10min,240,160,150" -> Stop.
+inline bool ParseStop(const std::string &text, Stop &stop)
+{
+	auto comma = text.find(',');
+
+	if (comma == std::string::npos)
+	{
+		return false;
+	}
+
+	int r = 0;
+	int g = 0;
+	int b = 0;
+
+	if (!ParseAge(text.substr(0, comma), stop.seconds)
+		|| sscanf_s(text.c_str() + comma + 1, "%d , %d , %d", &r, &g, &b) != 3)
+	{
+		return false;
+	}
+
+	stop.color = RGB(r & 0xFF, g & 0xFF, b & 0xFF);
+	return true;
+}
+
 inline const Settings &GetSettings()
 {
 	static Settings settings;
@@ -163,9 +212,14 @@ inline const Settings &GetSettings()
 
 	loaded = true;
 
-	for (int i = 0; i < Count; i++)
+	for (const char *text : DEFAULT_STOPS)
 	{
-		settings.colors[i] = DEFAULT_COLORS[i];
+		Stop stop;
+
+		if (ParseStop(text, stop))
+		{
+			settings.stops.push_back(stop);
+		}
 	}
 
 	auto path = GetColorFilePath();
@@ -196,9 +250,9 @@ inline const Settings &GetSettings()
 		{
 			output << FILE_MARKER << "\n";
 
-			for (int i = 0; i < Count; i++)
+			for (const char *text : DEFAULT_STOPS)
 			{
-				WriteColor(output, BUCKET_NAMES[i], DEFAULT_COLORS[i]);
+				output << "stop=" << text << "\n";
 			}
 
 			WriteColor(output, "bar", settings.bar);
@@ -213,6 +267,7 @@ inline const Settings &GetSettings()
 
 	std::ifstream input(path);
 	std::string line;
+	std::vector<Stop> fileStops;
 
 	while (std::getline(input, line))
 	{
@@ -224,6 +279,18 @@ inline const Settings &GetSettings()
 		}
 
 		std::string name = line.substr(0, equals);
+
+		if (name == "stop")
+		{
+			Stop stop;
+
+			if (ParseStop(line.substr(equals + 1), stop))
+			{
+				fileStops.push_back(stop);
+			}
+
+			continue;
+		}
 
 		if (name == "barthreshold")
 		{
@@ -258,16 +325,13 @@ inline const Settings &GetSettings()
 		{
 			settings.barFull = color;
 		}
-		else
-		{
-			for (int i = 0; i < Count; i++)
-			{
-				if (name == BUCKET_NAMES[i])
-				{
-					settings.colors[i] = color;
-				}
-			}
-		}
+	}
+
+	if (!fileStops.empty())
+	{
+		std::stable_sort(fileStops.begin(), fileStops.end(),
+			[](const Stop &a, const Stop &b) { return a.seconds < b.seconds; });
+		settings.stops = fileStops;
 	}
 
 	return settings;
@@ -275,7 +339,37 @@ inline const Settings &GetSettings()
 
 inline COLORREF GetColor(const FILETIME &fileTime)
 {
-	return GetSettings().colors[GetBucket(fileTime)];
+	const auto &stops = GetSettings().stops;
+	ULONGLONG age = GetAgeInSeconds(fileTime);
+
+	if (stops.empty())
+	{
+		return RGB(200, 200, 200);
+	}
+
+	if (age <= stops.front().seconds)
+	{
+		return stops.front().color;
+	}
+
+	for (size_t i = 1; i < stops.size(); i++)
+	{
+		if (age <= stops[i].seconds)
+		{
+			const Stop &a = stops[i - 1];
+			const Stop &b = stops[i];
+			double span = static_cast<double>(b.seconds - a.seconds);
+			double t = span > 0 ? static_cast<double>(age - a.seconds) / span : 1.0;
+
+			auto mix = [t](int x, int y) { return static_cast<int>(x + (y - x) * t + 0.5); };
+
+			return RGB(mix(GetRValue(a.color), GetRValue(b.color)),
+				mix(GetGValue(a.color), GetGValue(b.color)),
+				mix(GetBValue(a.color), GetBValue(b.color)));
+		}
+	}
+
+	return stops.back().color;
 }
 
 inline bool IsDark(COLORREF color)

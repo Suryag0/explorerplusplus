@@ -12,6 +12,7 @@
 
 #pragma once
 
+#include "Toast.h"
 #include <windows.h>
 #include <shlwapi.h>
 #include <algorithm>
@@ -77,7 +78,8 @@ inline std::wstring FindSevenZip(const std::wstring &configured)
 }
 
 // Runs on a worker thread.
-inline void Work(std::vector<std::wstring> rawItems, std::wstring sevenZip)
+inline void Work(std::vector<std::wstring> rawItems, std::wstring sevenZip, HWND mainWindow,
+	int refreshCommand)
 {
 	namespace fs = std::filesystem;
 	std::error_code error;
@@ -205,12 +207,22 @@ inline void Work(std::vector<std::wstring> rawItems, std::wstring sevenZip)
 	if (exitCode != 0 && exitCode != 1)
 	{
 		ShowError(L"7-Zip failed (error code " + std::to_wstring(exitCode) + L").");
+		return;
+	}
+
+	Toast::Show(L"Done: " + zipPath.wstring());
+
+	// Refresh the folder, so the new zip is in the list right away.
+	if (mainWindow && IsWindow(mainWindow))
+	{
+		PostMessageW(mainWindow, WM_COMMAND, MAKEWPARAM(refreshCommand, 0), 0);
 	}
 }
 
 // Called for the "zip selected items" command.
 template <typename ShellBrowserT>
-inline void Run(ShellBrowserT *shellBrowser, const std::wstring &configuredSevenZip)
+inline void Run(HWND mainWindow, ShellBrowserT *shellBrowser, const std::wstring &configuredSevenZip,
+	int refreshCommand)
 {
 	// While a name is being typed (rename box, address bar), Shift+Enter must stay a normal key.
 	HWND focus = GetFocus();
@@ -241,9 +253,12 @@ inline void Run(ShellBrowserT *shellBrowser, const std::wstring &configuredSeven
 		return;
 	}
 
+	Toast::Show(L"Creating zip...");
+
 	try
 	{
-		std::thread(Work, std::move(selected), std::move(sevenZip)).detach();
+		std::thread(Work, std::move(selected), std::move(sevenZip), mainWindow, refreshCommand)
+			.detach();
 	}
 	catch (...)
 	{
