@@ -103,3 +103,8 @@ Har custom feature: kya kiya, kaunsi files badli/judi, aur kyun.
 - `folderlinks.txt` (exe ke saath, pehli baar khud ban jaati hai): `link path = real path`. Us path aur uske neeche ke saare folders redirect ho jaate hain. Manually likhne se kaam chalega jab auto-detect fail ho (`FolderLinkMap.h` nayi file).
 - Auto junction detect pehle jaisa: `StorageLinkHelper.h` se target nikal ke Everything se poochha jaata hai.
 - Walk fallback junction ke aar-paar bhi chalta hai (FindFirstFileW), depth limit se loop nahi hota.
+
+### Round 11 - address bar paste / focus fix
+- Paste karte hi auto-navigate hataya (`AddressBarView.cpp` `WM_PASTE` + `WM_APP+61`). Wo pasted path ko turant Enter ki tarah khol deta tha, focus list par chala jaata tha aur text purana ho jaata tha. Ab paste sirf text bharta hai, Enter se khulta hai.
+- Text box se focus hatne par text sirf tab revert hota hai jab user ne waqai badla ho (`AddressBar.cpp` LostFocusCallback + `AddressBarView::IsTextModified` / `ResetModifiedState`). Pehle har blur par revert hota tha, jisse pasted path mit jaata tha.
+- `TextEqualsClipboard` helper hata diya (ab use nahi hota).

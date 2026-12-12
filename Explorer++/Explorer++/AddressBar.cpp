@@ -85,7 +85,15 @@ void AddressBar::Initialize(TabEvents *tabEvents, ShellBrowserEvents *shellBrows
 	AddressBarAutoHide::GotFocusCallback() = [this] { m_breadcrumb->SetShown(false); };
 	AddressBarAutoHide::LostFocusCallback() = [this]
 	{
-		m_view->RevertText();
+		// Custom: the text is only put back when the user actually changed it, and never while the
+		// focus is on its way to somewhere inside the app (that used to wipe a pasted path before it
+		// could be used). Without this the address bar looked like it "flashed" and ignored the text.
+		if (m_view->IsTextModified())
+		{
+			m_view->RevertText();
+			m_view->ResetModifiedState();
+		}
+
 		m_breadcrumb->SetShown(true);
 	};
 }

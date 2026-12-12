@@ -45,6 +45,11 @@ public:
 	void RevertText();
 	void ShowDropDown();
 
+	// Custom: the text the address bar currently shows for the folder (not what the user typed).
+	std::wstring GetCurrentText() const;
+	// Custom: a text that was put there by the app shouldn't count as "modified by the user".
+	void ResetModifiedState();
+
 	AddressBarViewDelegate *GetDelegateForTesting();
 	void SetTextForTesting(const std::wstring &text);
 
