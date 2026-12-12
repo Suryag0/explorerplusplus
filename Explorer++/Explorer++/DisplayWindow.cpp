@@ -50,7 +50,7 @@ static DWORD WINAPI FolderSizeThreadProc(LPVOID parameter)
 
 	while (true)
 	{
-		FolderSizeRequest request;
+		DisplayWindow::FolderSizeRequest request;
 		{
 			std::unique_lock<std::mutex> lock(state->mutex);
 			state->condition.wait(lock, [state] { return state->stop || !state->requests.empty(); });
