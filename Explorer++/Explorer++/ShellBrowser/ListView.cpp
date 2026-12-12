@@ -84,6 +84,20 @@ LRESULT ShellBrowserImpl::ListViewProc(HWND hwnd, UINT uMsg, WPARAM wParam, LPAR
 	// situation when LVS_EX_ONECLICKACTIVATE is active (in which case it's sent on a single mouse
 	// click). Navigation up should only occur on a double click, which is why WM_LBUTTONDBLCLK is
 	// used.
+	// Custom: roomier rows. The list view picks its row height from the font, which made the rows
+	// cramped (the "old" look). The height is set from the font here and refreshed whenever the
+	// font or the DPI changes.
+	case WM_SETFONT:
+	{
+		LRESULT result = DefSubclassProc(hwnd, uMsg, wParam, lParam);
+		SetCustomRowHeight();
+		return result;
+	}
+
+	case WM_DPICHANGED_AFTERPARENT:
+		SetCustomRowHeight();
+		break;
+
 	case WM_LBUTTONDBLCLK:
 	{
 		POINT pt;
@@ -1955,6 +1969,34 @@ LRESULT ShellBrowserImpl::OnListViewCustomDraw(NMLVCUSTOMDRAW *listViewCustomDra
 	}
 
 	return CDRF_DODEFAULT;
+}
+
+// Custom: row height from the list's font, with a bit of extra room (the default font-based height
+// made the rows cramped). Fonts are DPI-scaled already, so no extra scaling is needed here.
+void ShellBrowserImpl::SetCustomRowHeight()
+{
+	HFONT font = reinterpret_cast<HFONT>(SendMessage(m_listView, WM_GETFONT, 0, 0));
+
+	if (!font)
+	{
+		return;
+	}
+
+	HDC dc = GetDC(m_listView);
+	HGDIOBJ oldFont = SelectObject(dc, font);
+
+	TEXTMETRIC metric = {};
+
+	if (GetTextMetrics(dc, &metric))
+	{
+		// The icon of a row (and the default row) is a little taller than the text, so the row is
+		// based on the font height plus a fixed amount of breathing room.
+		int rowHeight = metric.tmHeight + metric.tmExternalLeading + MulDiv(10, metric.tmHeight, 16);
+		ListView_SetItemHeight(m_listView, rowHeight);
+	}
+
+	SelectObject(dc, oldFont);
+	ReleaseDC(m_listView, dc);
 }
 
 // Custom: the color behind a cell (the selection color for selected rows, else the list color).

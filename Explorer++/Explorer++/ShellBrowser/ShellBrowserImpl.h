@@ -428,6 +428,10 @@ private:
 	LRESULT ListViewProc(HWND hwnd, UINT uMsg, WPARAM wParam, LPARAM lParam);
 	LRESULT ListViewParentProc(HWND hwnd, UINT uMsg, WPARAM wParam, LPARAM lParam);
 
+	// Custom: gives the rows a bit more room than the font alone would (the tight rows made the
+	// list look cramped). Called on font and DPI changes.
+	void SetCustomRowHeight();
+
 	static int CALLBACK SortStub(LPARAM lParam1, LPARAM lParam2, LPARAM lParamSort);
 
 	/* Message handlers. */
