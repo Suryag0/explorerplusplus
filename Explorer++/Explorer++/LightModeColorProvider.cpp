@@ -43,7 +43,8 @@ COLORREF LightModeColorProvider::GetForegroundColor() const
 
 COLORREF LightModeColorProvider::GetSelectedItemBackgroundColor() const
 {
-	return RGB(249, 249, 249);
+	// Custom: a soft accent tint instead of near-white (a light row looked "unselected").
+	return RGB(214, 230, 253);
 }
 
 COLORREF LightModeColorProvider::GetHotItemBackgroundColor() const

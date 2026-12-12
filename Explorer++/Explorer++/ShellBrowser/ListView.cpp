@@ -1845,6 +1845,30 @@ LRESULT ShellBrowserImpl::OnListViewCustomDraw(NMLVCUSTOMDRAW *listViewCustomDra
 		}
 		break;
 
+	// Custom: a thin accent bar on the left edge of each selected row (OneCommander / rustyfiles
+	// style). Drawn after the row, so the cell paint can't cover it.
+	case CDDS_ITEMPOSTPAINT:
+	{
+		int item = static_cast<int>(listViewCustomDraw->nmcd.dwItemSpec);
+
+		if (ListView_GetItemState(m_listView, item, LVIS_SELECTED) & LVIS_SELECTED)
+		{
+			RECT bounds;
+
+			if (ListView_GetItemRect(m_listView, item, &bounds, LVIR_BOUNDS))
+			{
+				int width = MulDiv(3, GetDeviceCaps(listViewCustomDraw->nmcd.hdc, LOGPIXELSX), 96);
+				RECT bar = { bounds.left, bounds.top, bounds.left + width, bounds.bottom };
+				HBRUSH brush = CreateSolidBrush(
+					m_appServices->GetThemeManager()->GetCurrentColorProvider()->GetForegroundColor());
+				FillRect(listViewCustomDraw->nmcd.hdc, &bar, brush);
+				DeleteObject(brush);
+			}
+		}
+
+		return CDRF_DODEFAULT;
+	}
+
 	case CDDS_ITEMPREPAINT:
 	{
 		const auto &itemInfo =
@@ -1886,7 +1910,7 @@ LRESULT ShellBrowserImpl::OnListViewCustomDraw(NMLVCUSTOMDRAW *listViewCustomDra
 			if (matchedFileName && matchedAttributes)
 			{
 				listViewCustomDraw->clrText = colorRule->GetColor();
-				return CDRF_NEWFONT | CDRF_NOTIFYSUBITEMDRAW;
+				return CDRF_NEWFONT | CDRF_NOTIFYSUBITEMDRAW | CDRF_NOTIFYPOSTPAINT;
 			}
 		}
 
@@ -1894,8 +1918,12 @@ LRESULT ShellBrowserImpl::OnListViewCustomDraw(NMLVCUSTOMDRAW *listViewCustomDra
 		// Only in details view: other views (e.g. tiles) have no column header with column types.
 		if (m_folderSettings.viewMode == ViewMode::Details)
 		{
-			return CDRF_NOTIFYSUBITEMDRAW;
+			// CDRF_NOTIFYPOSTPAINT: the selection's accent bar is drawn there.
+			return CDRF_NOTIFYSUBITEMDRAW | CDRF_NOTIFYPOSTPAINT;
 		}
+
+		// Custom: the accent bar is drawn in every view mode (details, list, tiles...).
+		return CDRF_NOTIFYPOSTPAINT;
 	}
 	break;
 
@@ -1908,10 +1936,10 @@ LRESULT ShellBrowserImpl::OnListViewCustomDraw(NMLVCUSTOMDRAW *listViewCustomDra
 		}
 
 		auto columnType = GetColumnTypeByIndex(listViewCustomDraw->iSubItem);
+		int item = static_cast<int>(listViewCustomDraw->nmcd.dwItemSpec);
 
 		if (columnType)
 		{
-			int item = static_cast<int>(listViewCustomDraw->nmcd.dwItemSpec);
 			RECT cellRect;
 
 			if (ListView_GetSubItemRect(m_listView, item, listViewCustomDraw->iSubItem, LVIR_BOUNDS,

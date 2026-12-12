@@ -34,25 +34,28 @@ public:
 	HBRUSH GetTabBackgroundBrush() const override;
 
 private:
-	static constexpr COLORREF BACKGROUND_COLOR = RGB(32, 32, 32);
+	// Custom: a slightly deeper background, and a selection that is a muted accent blue instead of
+	// plain grey (which made the list look old). The borders were much too bright.
+	static constexpr COLORREF BACKGROUND_COLOR = RGB(28, 28, 28);
 	static constexpr COLORREF TEXT_COLOR = RGB(255, 255, 255);
-	static constexpr COLORREF BACKGROUND_TEXT_COLOR = RGB(180, 180, 180);
-	static constexpr COLORREF DISABLED_TEXT_COLOR = RGB(121, 121, 121);
+	static constexpr COLORREF BACKGROUND_TEXT_COLOR = RGB(176, 176, 176);
+	static constexpr COLORREF DISABLED_TEXT_COLOR = RGB(118, 118, 118);
 
 	static constexpr COLORREF FOREGROUND_COLOR = RGB(255, 255, 255);
 
-	static constexpr COLORREF SELECTED_ITEM_BACKGROUND_COLOR = RGB(100, 100, 100);
-	static constexpr COLORREF HOT_ITEM_BACKGROUND_COLOR = RGB(71, 71, 71);
+	// Custom: ~35% of the accent color (RGB(76, 141, 255)) over the background.
+	static constexpr COLORREF SELECTED_ITEM_BACKGROUND_COLOR = RGB(48, 76, 126);
+	static constexpr COLORREF HOT_ITEM_BACKGROUND_COLOR = RGB(38, 38, 38);
 
-	static constexpr COLORREF TOOLBAR_CHECKED_BACKGROUND_COLOR = RGB(80, 80, 80);
+	static constexpr COLORREF TOOLBAR_CHECKED_BACKGROUND_COLOR = RGB(56, 62, 74);
 
-	static constexpr COLORREF BORDER_COLOR = RGB(120, 120, 120);
+	static constexpr COLORREF BORDER_COLOR = RGB(48, 48, 48);
 
 	// This is the same background color as used in the Explorer address bar.
-	static constexpr COLORREF COMBO_BOX_EX_BACKGROUND_COLOR = RGB(25, 25, 25);
+	static constexpr COLORREF COMBO_BOX_EX_BACKGROUND_COLOR = RGB(22, 22, 22);
 
-	static constexpr COLORREF TAB_BAR_BACKGROUND_COLOR = RGB(25, 25, 25);
-	static constexpr COLORREF TAB_BACKGROUND_COLOR = RGB(38, 38, 38);
+	static constexpr COLORREF TAB_BAR_BACKGROUND_COLOR = RGB(22, 22, 22);
+	static constexpr COLORREF TAB_BACKGROUND_COLOR = RGB(34, 34, 34);
 
 	const wil::unique_hbrush m_backgroundBrush;
 	const wil::unique_hbrush m_selectedItemBackgroundBrush;
