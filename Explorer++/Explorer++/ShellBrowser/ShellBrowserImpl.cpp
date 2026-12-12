@@ -823,21 +823,17 @@ uint64_t ShellBrowserImpl::GetSelectionSize() const
 	return m_directoryState.fileSelectionSize;
 }
 
-// Custom: size of all selected folders, taken from Everything. At most 25 folders are looked up (to
-// keep the UI responsive). Returns nullopt if any lookup fails.
-std::optional<uint64_t> ShellBrowserImpl::GetSelectedFoldersSize() const
+// Custom: paths of all selected folders. At most 25 are returned (to keep the background lookup
+// quick); an empty list means "nothing to add up".
+std::vector<std::wstring> ShellBrowserImpl::GetSelectedFolderPaths() const
 {
-	if (m_directoryState.numFoldersSelected == 0)
+	if (m_directoryState.numFoldersSelected == 0 || m_directoryState.numFoldersSelected > 25)
 	{
-		return 0;
+		return {};
 	}
 
-	if (m_directoryState.numFoldersSelected > 25)
-	{
-		return std::nullopt;
-	}
+	std::vector<std::wstring> paths;
 
-	uint64_t total = 0;
 	int index = -1;
 
 	while ((index = ListView_GetNextItem(m_listView, index, LVNI_SELECTED)) != -1)
@@ -850,18 +846,10 @@ std::optional<uint64_t> ShellBrowserImpl::GetSelectedFoldersSize() const
 			continue;
 		}
 
-		auto path = GetDisplayNameWithFallback(itemInfo.pidlComplete.Raw(), SHGDN_FORPARSING);
-		auto result = EverythingClient::GetFolderSize(path);
-
-		if (result.status != EverythingClient::Status::Ok)
-		{
-			return std::nullopt;
-		}
-
-		total += result.size;
+		paths.push_back(GetDisplayNameWithFallback(itemInfo.pidlComplete.Raw(), SHGDN_FORPARSING));
 	}
 
-	return total;
+	return paths;
 }
 
 // Custom: parsing paths (e.g. "C:\\folder\\file.txt") of the selected items.

@@ -11,6 +11,7 @@
 #include "../Helper/Helper.h"
 #include <algorithm>
 #include <climits>
+#include <cwctype>
 #include "../Helper/ListViewHelper.h"
 
 std::wstring ShellBrowserImpl::GetFilterText() const
@@ -131,7 +132,16 @@ void ShellBrowserImpl::RemoveFilteredItem(int iItem, int iItemInternal)
 	ulFileSize.LowPart = item.wfd.nFileSizeLow;
 	ulFileSize.HighPart = item.wfd.nFileSizeHigh;
 
-	m_directoryState.totalDirSize -= ulFileSize.QuadPart;
+	// Custom: totalDirSize is unsigned, so a mismatch (for example a batch of removals after an
+	// earlier failed insert) must not wrap around to a huge number.
+	if (m_directoryState.totalDirSize >= ulFileSize.QuadPart)
+	{
+		m_directoryState.totalDirSize -= ulFileSize.QuadPart;
+	}
+	else
+	{
+		m_directoryState.totalDirSize = 0;
+	}
 
 	/* Remove the item from the m_hListView. */
 	ListView_DeleteItem(m_listView, iItem);
@@ -211,8 +221,27 @@ bool ShellBrowserImpl::OnListViewChar(wchar_t character)
 		return false;
 	}
 
-	SetTypeFilter(m_typeFilter + character);
+	// Custom: the characters are collected and the list is filtered once, shortly after the last
+	// key press. Filtering on every single keystroke made typing feel laggy in big folders.
+	m_typeFilterBuffer += character;
+	KillTimer(m_listView, TIMER_TYPE_FILTER);
+	SetTimer(m_listView, TIMER_TYPE_FILTER, TYPE_FILTER_DELAY_MS, nullptr);
 	return true;
+}
+
+// Custom: the debounce timer fired: apply everything that was typed.
+void ShellBrowserImpl::FlushTypeFilterBuffer()
+{
+	KillTimer(m_listView, TIMER_TYPE_FILTER);
+
+	if (m_typeFilterBuffer.empty())
+	{
+		return;
+	}
+
+	std::wstring filter = m_typeFilter + m_typeFilterBuffer;
+	m_typeFilterBuffer.clear();
+	SetTypeFilter(filter);
 }
 
 void ShellBrowserImpl::SetTypeFilter(const std::wstring &filter)
@@ -222,21 +251,49 @@ void ShellBrowserImpl::SetTypeFilter(const std::wstring &filter)
 		return;
 	}
 
+	// Custom speed-up: when the new filter is the old one with characters added ("pd" -> "pdf"),
+	// every item that is already hidden still fails the new filter. So nothing has to be restored
+	// and re-inserted: only the items that are on screen now need to be checked. Before this, each
+	// keystroke restored every hidden item into the list view and filtered the whole list again,
+	// which is what made typing a filter slow in big folders.
+	bool isNarrowing = !m_typeFilter.empty() && filter.size() > m_typeFilter.size()
+		&& filter.compare(0, m_typeFilter.size(), m_typeFilter) == 0;
+
 	// Custom selection rule: the items that are selected stay selected (if they are still shown).
 	auto previousSelection = GetSelectedItemPidls();
 
-	// All hidden items have to be restored first, without any filter being active (restoring an
-	// item checks the active filters, which would hide it again).
-	bool dialogFilterWasEnabled = m_folderSettings.filterEnabled;
-	m_folderSettings.filterEnabled = false;
-	m_typeFilter.clear();
+	// The lower-cased form is made once here (see MatchesTypeFilter).
+	auto setFilter = [this](const std::wstring &newFilter)
+	{
+		m_typeFilter = newFilter;
+		m_typeFilterLower = newFilter;
+		std::transform(m_typeFilterLower.begin(), m_typeFilterLower.end(),
+			m_typeFilterLower.begin(), [](wchar_t c) { return static_cast<wchar_t>(::towlower(c)); });
+	};
 
-	UnfilterAllItems();
+	if (isNarrowing)
+	{
+		// The dialog filter (Options > Filter) is untouched here, so the restore-then-filter dance
+		// below isn't needed at all.
+		setFilter(filter);
+		RemoveFilteredItems();
+	}
+	else
+	{
+		// All hidden items have to be restored first, without any filter being active (restoring an
+		// item checks the active filters, which would hide it again).
+		bool dialogFilterWasEnabled = m_folderSettings.filterEnabled;
+		m_folderSettings.filterEnabled = false;
+		m_typeFilter.clear();
+		m_typeFilterLower.clear();
 
-	m_folderSettings.filterEnabled = dialogFilterWasEnabled;
-	m_typeFilter = filter;
+		UnfilterAllItems();
 
-	UpdateFiltering();
+		m_folderSettings.filterEnabled = dialogFilterWasEnabled;
+		setFilter(filter);
+
+		UpdateFiltering();
+	}
 
 	RestoreSelectionAfterFilter(previousSelection);
 
@@ -296,8 +353,11 @@ void ShellBrowserImpl::SelectFirstItemIfNothingSelected()
 // Matching is case insensitive. Extra spaces at the start/end/middle are ignored.
 bool ShellBrowserImpl::MatchesTypeFilter(const std::wstring &name) const
 {
+	// Custom: lower-cased in one pass; the filter half is prepared once in SetTypeFilter instead of
+	// being lower-cased again for every item of the folder.
 	std::wstring lowerName = name;
-	CharLowerBuffW(lowerName.data(), static_cast<DWORD>(lowerName.size()));
+	std::transform(lowerName.begin(), lowerName.end(), lowerName.begin(),
+		[](wchar_t c) { return static_cast<wchar_t>(::towlower(c)); });
 
 	std::wstring extension;
 	auto dotPosition = lowerName.find_last_of(L'.');
@@ -307,8 +367,8 @@ bool ShellBrowserImpl::MatchesTypeFilter(const std::wstring &name) const
 		extension = lowerName.substr(dotPosition + 1);
 	}
 
-	std::wstring lowerFilter = m_typeFilter;
-	CharLowerBuffW(lowerFilter.data(), static_cast<DWORD>(lowerFilter.size()));
+	// m_typeFilterLower is kept in step with m_typeFilter (see SetTypeFilter).
+	const std::wstring &lowerFilter = m_typeFilterLower;
 
 	size_t position = 0;
 

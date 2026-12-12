@@ -35,6 +35,45 @@ public:
 	void SetFolderIconIndex(int iconIndex);
 	void BufferText(const std::wstring &text);
 	void ClearBuffer();
+
+	// Custom: the folder size comes from a background thread, so the result can arrive after the
+	// preview has already moved on. The generation tells the caller whether the preview is still
+	// the one it started with, and the line count keeps the size line at the end of the text.
+	UINT GetBufferGeneration() const
+	{
+		return m_bufferGeneration;
+	}
+
+	size_t GetBufferLineCount() const
+	{
+		return m_lines.size();
+	}
+
+	bool AppendTextIfBufferSize(size_t expectedLineCount, const std::wstring &text)
+	{
+		if (m_lines.size() != expectedLineCount)
+		{
+			return false;
+		}
+
+		BufferText(text);
+		return true;
+	}
+
+	bool ReplaceTextIfBufferSize(size_t expectedLineCount, size_t index, const std::wstring &text)
+	{
+		if (m_lines.size() != expectedLineCount || index >= m_lines.size())
+		{
+			return false;
+		}
+
+		m_lines[index] = text;
+		InvalidateWindow();
+		return true;
+	}
+
+	// Custom: posted by the folder-size worker thread when a result is ready.
+	static constexpr UINT WM_FOLDER_SIZES_READY = WM_APP + 77;
 	void SetThumbnail(const std::wstring &filePath);
 	void ClearThumbnail();
 
@@ -93,6 +132,8 @@ private:
 
 	/* Text buffers (for internal redrawing operations). */
 	std::vector<std::wstring> m_lines;
+	// Custom: bumped every time the buffer is cleared (see AppendTextIfBufferSize).
+	UINT m_bufferGeneration = 0;
 	std::wstring m_thumbnailImageFile;
 	BOOL m_bSizing;
 

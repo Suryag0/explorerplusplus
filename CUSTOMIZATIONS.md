@@ -85,3 +85,11 @@ Har custom feature: kya kiya, kaunsi files badli/judi, aur kyun.
 - Selected row ke left edge par 3 px accent bar, saare view modes me (`ListView.cpp` `CDDS_ITEMPOSTPAINT` + `CDRF_NOTIFYPOSTPAINT` har `ITEMPREPAINT` return path me).
 - Roomier rows: font ke hisaab se height + thoda room (`ListView.cpp` `SetCustomRowHeight`, `ShellBrowserImpl.h`); `WM_SETFONT` / `WM_DPICHANGED` par refresh.
 - `build_and_get.py` (project root): commit + push + build wait + exe download `D:\Temp\Explore++`.
+
+### Round 7 - speed (filter) + toast polish
+- Type-to-filter ka lag khatam: typing ab buffer me jaati hai aur list ek hi baar filter hoti hai (120 ms debounce, `Filtering.cpp` `OnListViewChar`, `ListView.cpp` `WM_TIMER`). Naya filter purane ka extension ho (jaise "pd" -> "pdf") to sirf dikh rahe items check hote hain, saare hidden items dobara insert nahi hote (`SetTypeFilter`). Filter ka lowercase ek baar banta hai, har item par nahi (`m_typeFilterLower`). Folder badalne par buffer bhi saaf (`BrowsingHandler.cpp`).
+- "Filter: ..." label typed characters turant dikhata hai (apply delay ke baad bhi).
+- Folder size ab UI thread par block nahi karta: ek background thread Everything se poochta hai, result aane par preview me jud jaata hai (`DisplayWindow.cpp`, `DisplayWindowView.h` generation + line count guard, `DisplayWindowViewDelegate.h`). Preview badal jaaye to purana result chup-chaap chhod diya jaata hai.
+- Status bar ab sirf selected files ka size deta hai (folder size ke liye UI block nahi hota); selected folders ka total preview pane me dikhta hai (`StatusBar.cpp`, `ShellBrowserImpl.cpp` `GetSelectedFolderPaths`).
+- Toast: zip ke do messages 2 sec, baaki sab 1 sec (`Toast.h` `SHORT_DURATION_MS` / `LONG_DURATION_MS`). Toast ki height kam aur width text ke hisaab se (`Toast.h` `ShowText`).
+- `totalDirSize` underflow se bacha (`Filtering.cpp`).

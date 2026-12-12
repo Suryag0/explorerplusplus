@@ -84,6 +84,15 @@ LRESULT ShellBrowserImpl::ListViewProc(HWND hwnd, UINT uMsg, WPARAM wParam, LPAR
 	// situation when LVS_EX_ONECLICKACTIVATE is active (in which case it's sent on a single mouse
 	// click). Navigation up should only occur on a double click, which is why WM_LBUTTONDBLCLK is
 	// used.
+	// Custom: the type-to-filter debounce timer fired; apply what was typed.
+	case WM_TIMER:
+		if (wParam == TIMER_TYPE_FILTER)
+		{
+			FlushTypeFilterBuffer();
+			return 0;
+		}
+		break;
+
 	// Custom: roomier rows. The list view picks its row height from the font, which made the rows
 	// cramped (the "old" look). The height is set from the font here and refreshed whenever the
 	// font or the DPI changes.
@@ -1083,8 +1092,19 @@ void ShellBrowserImpl::OnListViewKeyDown(const NMLVKEYDOWN *lvKeyDown)
 		break;
 
 	case VK_BACK:
-		if (!m_typeFilter.empty() && !IsKeyDown(VK_CONTROL))
+		// Custom: characters that were typed but not applied yet go first.
+		if (!m_typeFilterBuffer.empty() && !IsKeyDown(VK_CONTROL))
 		{
+			m_typeFilterBuffer.pop_back();
+
+			if (m_typeFilterBuffer.empty())
+			{
+				KillTimer(m_listView, TIMER_TYPE_FILTER);
+			}
+		}
+		else if (!m_typeFilter.empty() && !IsKeyDown(VK_CONTROL))
+		{
+			KillTimer(m_listView, TIMER_TYPE_FILTER);
 			SetTypeFilter(m_typeFilter.substr(0, m_typeFilter.size() - 1));
 		}
 		else if (IsKeyDown(VK_CONTROL) && !IsKeyDown(VK_SHIFT) && !IsKeyDown(VK_MENU))
@@ -1113,6 +1133,9 @@ void ShellBrowserImpl::OnListViewKeyDown(const NMLVKEYDOWN *lvKeyDown)
 		break;
 
 	case VK_ESCAPE:
+		// Custom: drop what was typed but not applied yet, then clear the filter.
+		KillTimer(m_listView, TIMER_TYPE_FILTER);
+		m_typeFilterBuffer.clear();
 		SetTypeFilter(L"");
 		m_navigationManager.StopLoading();
 		break;
@@ -1832,13 +1855,17 @@ LRESULT ShellBrowserImpl::OnListViewCustomDraw(NMLVCUSTOMDRAW *listViewCustomDra
 			}
 		}
 
-		if (!m_typeFilter.empty())
+		// Custom: what was typed but not applied yet is shown too, so the label keeps up with the
+		// typing even though the list itself is only filtered after the short delay.
+		std::wstring shownFilter = m_typeFilter + m_typeFilterBuffer;
+
+		if (!shownFilter.empty())
 		{
 			HDC hdc = listViewCustomDraw->nmcd.hdc;
 			RECT clientRect;
 			GetClientRect(m_listView, &clientRect);
 
-			std::wstring text = L"Filter: " + m_typeFilter;
+			std::wstring text = L"Filter: " + shownFilter;
 			HGDIOBJ oldFont =
 				SelectObject(hdc, reinterpret_cast<HFONT>(SendMessage(m_listView, WM_GETFONT, 0, 0)));
 

@@ -162,7 +162,9 @@ public:
 	uint64_t GetTotalDirectorySize();
 	uint64_t GetSelectionSize() const;
 	// Custom: total size of the selected folders (from Everything). Empty if Everything can't say.
-	std::optional<uint64_t> GetSelectedFoldersSize() const;
+	// Custom: paths of the selected folders (at most 25). The sizes are looked up in the background
+	// by the preview pane, so nothing blocks here.
+	std::vector<std::wstring> GetSelectedFolderPaths() const;
 	// Custom: parsing paths of the selected items.
 	std::vector<std::wstring> GetSelectedItemPaths() const;
 	bool InVirtualFolder() const;
@@ -568,6 +570,17 @@ private:
 	void RestoreSelectionAfterFilter(const std::vector<PidlAbsolute> &previousSelection);
 	void SelectFirstItemIfNothingSelected();
 	std::wstring m_typeFilter;
+
+	// Custom: typed characters wait here until the debounce timer fires (then they are applied in
+	// one go, instead of filtering again on every keystroke).
+	static constexpr UINT_PTR TIMER_TYPE_FILTER = 2;
+	static constexpr UINT TYPE_FILTER_DELAY_MS = 120;
+	std::wstring m_typeFilterBuffer;
+	void FlushTypeFilterBuffer();
+
+	// Custom: the lower-cased form of m_typeFilter, made once per filter change instead of once per
+	// item (a folder of 10,000 files meant 10,000 identical lower-casings).
+	std::wstring m_typeFilterLower;
 
 	void UpdateFiltering();
 	void RemoveFilteredItems();

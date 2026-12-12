@@ -210,7 +210,7 @@ inline void Work(std::vector<std::wstring> rawItems, std::wstring sevenZip, HWND
 		return;
 	}
 
-	Toast::Show(L"Done: " + zipPath.wstring());
+	Toast::Show(L"Done: " + zipPath.wstring(), Toast::LONG_DURATION_MS);
 
 	// Refresh the folder, so the new zip is in the list right away.
 	if (mainWindow && IsWindow(mainWindow))
@@ -253,7 +253,7 @@ inline void Run(HWND mainWindow, ShellBrowserT *shellBrowser, const std::wstring
 		return;
 	}
 
-	Toast::Show(L"Creating zip...");
+	Toast::Show(L"Creating zip...", Toast::LONG_DURATION_MS);
 
 	try
 	{

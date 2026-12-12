@@ -190,18 +190,17 @@ void StatusBar::UpdateText(const Tab &tab)
 	}
 	else
 	{
-		// Custom: the size of the selection includes selected folders (their sizes come from
-		// Everything). If Everything can't say, only the selected files are counted.
+		// Custom: only the selected files are counted here. The selected folders are added up by the
+		// preview pane in the background (an Everything query blocks, which must never happen on the
+		// UI thread while the status bar is being updated).
 		auto *shellBrowserImpl = tab.GetShellBrowserImpl();
-		auto foldersSize = shellBrowserImpl->GetSelectedFoldersSize();
 
-		if (shellBrowserImpl->GetNumSelectedFiles() != 0 || (foldersSize && *foldersSize != 0))
+		if (shellBrowserImpl->GetNumSelectedFiles() != 0)
 		{
 			auto displayFormat = m_config->globalFolderSettings.forceSize
 				? m_config->globalFolderSettings.sizeDisplayFormat
 				: SizeDisplayFormat::None;
-			sizeText = FormatSizeString(
-				shellBrowserImpl->GetSelectionSize() + foldersSize.value_or(0), displayFormat);
+			sizeText = FormatSizeString(shellBrowserImpl->GetSelectionSize(), displayFormat);
 		}
 	}
 

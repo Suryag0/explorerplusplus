@@ -54,8 +54,12 @@ void ShellBrowserImpl::ChangeFolders(const PidlAbsolute &directory)
 	m_directoryState.directory = GetDisplayNameWithFallback(directory.Raw(), SHGDN_FORPARSING);
 	m_directoryState.virtualFolder = isVirtualFolder;
 
-	// Custom: a type-to-filter only applies to the folder it was typed in.
+	// Custom: a type-to-filter only applies to the folder it was typed in. Anything that was typed
+	// but not applied yet (the debounce buffer) is dropped as well.
+	KillTimer(m_listView, TIMER_TYPE_FILTER);
+	m_typeFilterBuffer.clear();
 	m_typeFilter.clear();
+	m_typeFilterLower.clear();
 
 	// Custom: restore the remembered view/sort for this folder (if any).
 	if (auto remembered = FolderViewMemory::Get().Find(m_directoryState.directory))

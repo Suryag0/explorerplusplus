@@ -6,6 +6,11 @@
 
 #include "DisplayWindowViewDelegate.h"
 #include <boost/signals2.hpp>
+#include <condition_variable>
+#include <cstdint>
+#include <deque>
+#include <mutex>
+#include <memory>
 #include <vector>
 
 class AcceleratorManager;
@@ -22,6 +27,42 @@ class DisplayWindow : private DisplayWindowViewDelegate
 {
 public:
 	DisplayWindow(DisplayWindowView *view, BrowserWindow *browser, AppServices *appServices);
+	~DisplayWindow();
+
+	// Custom: the data shared with the folder-size worker thread (public so the thread procedure can
+	// use it without reaching into DisplayWindow).
+	struct FolderSizeRequest
+	{
+		uint64_t token = 0;
+		UINT generation = 0;
+		size_t expectedLineCount = 0;
+		// Already known size that the folder sizes are added to (the selected files).
+		uint64_t baseSize = 0;
+		// True for the "Total size" line of a multiple selection (replaces the line), false for the
+		// "Folder size" line (added at the end).
+		bool totalSizeLine = false;
+		std::vector<std::wstring> paths;
+	};
+
+	struct FolderSizeResult
+	{
+		uint64_t token = 0;
+		UINT generation = 0;
+		size_t expectedLineCount = 0;
+		bool totalSizeLine = false;
+		uint64_t size = 0;
+	};
+
+	struct FolderSizeState
+	{
+		std::mutex mutex;
+		std::condition_variable condition;
+		bool stop = false;
+		// Window that is told when a result is ready (cleared when the window goes away).
+		HWND notifyWindow = nullptr;
+		std::deque<FolderSizeRequest> requests;
+		std::vector<FolderSizeResult> results;
+	};
 
 private:
 	void UpdateView();
@@ -29,10 +70,21 @@ private:
 	void UpdateViewForOneFile(const ShellBrowserImpl *shellBrowser);
 	void UpdateViewForMultipleFiles(const ShellBrowserImpl *shellBrowser);
 
+	// Custom: a folder size is looked up on a worker thread (the Everything query blocks). The
+	// finished result is only used when the text is still the same length as when the lookup was
+	// started, so the size line always lands in the right place.
+	//
+	// The worker state is shared, so the thread never touches this object directly (the window can
+	// be destroyed while a lookup is still running).
+	void MaybeRequestFolderSize(const std::vector<std::wstring> &paths, uint64_t baseSize = 0,
+		bool totalSizeLine = false);
+	void ApplyReadyFolderSizes();
+
 	// DisplayWindowViewDelegate
 	void OnThumbnailImageClicked(const std::wstring &filePath) override;
 	void OnShowIconContextMenu(const POINT &ptScreen) override;
 	void OnShowBackgroundContextMenu(const POINT &ptScreen) override;
+	void OnFolderSizesReady() override;
 
 	DisplayWindowView *const m_view;
 	BrowserWindow *const m_browser;
@@ -41,4 +93,10 @@ private:
 	const AcceleratorManager *const m_acceleratorManager;
 	const ResourceLoader *const m_resourceLoader;
 	std::vector<boost::signals2::scoped_connection> m_connections;
+
+	// Custom folder-size worker (one thread, woken up by a request).
+	std::shared_ptr<FolderSizeState> m_sizeState;
+	HANDLE m_sizeThread = nullptr;
+	DWORD m_sizeThreadId = 0;
+	uint64_t m_sizeToken = 0;
 };

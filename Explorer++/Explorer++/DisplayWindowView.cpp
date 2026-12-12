@@ -145,6 +145,8 @@ void DisplayWindowView::BufferText(const std::wstring &text)
 void DisplayWindowView::ClearBuffer()
 {
 	m_lines.clear();
+	// Custom: tells a late folder-size result that the preview has moved on.
+	m_bufferGeneration++;
 
 	InvalidateWindow();
 }
@@ -195,6 +197,14 @@ LRESULT DisplayWindowView::WndProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lP
 	case WM_CONTEXTMENU:
 		OnShowContextMenu({ GET_X_LPARAM(lParam), GET_Y_LPARAM(lParam) });
 		break;
+
+	// Custom: the folder-size worker finished, so the (already measured) result can be added.
+	case WM_FOLDER_SIZES_READY:
+		if (m_delegate)
+		{
+			m_delegate->OnFolderSizesReady();
+		}
+		return 0;
 
 	case WM_ERASEBKGND:
 		return 1;

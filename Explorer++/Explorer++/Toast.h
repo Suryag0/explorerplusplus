@@ -32,8 +32,8 @@ public:
 		s_instance = toast;
 	}
 
-	// Shows the text. Safe to call from any thread.
-	static void Show(const std::wstring &text)
+	// Shows the text. Safe to call from any thread. `durationMs` is how long it stays on screen.
+	static void Show(const std::wstring &text, UINT durationMs = DEFAULT_DURATION_MS)
 	{
 		Toast *toast = s_instance;
 
@@ -44,18 +44,21 @@ public:
 
 		auto *copy = new std::wstring(text);
 
-		if (!PostMessageW(toast->m_hwnd, WM_SHOW_TOAST, 0, reinterpret_cast<LPARAM>(copy)))
+		if (!PostMessageW(toast->m_hwnd, WM_SHOW_TOAST, durationMs, reinterpret_cast<LPARAM>(copy)))
 		{
 			delete copy;
 		}
 	}
 
+	// Zip creation takes a while to read, so it stays a little longer than the rest.
+	static constexpr UINT SHORT_DURATION_MS = 1000;
+	static constexpr UINT LONG_DURATION_MS = 2000;
+
 private:
 	static constexpr wchar_t CLASS_NAME[] = L"Explorer++Toast";
 	static constexpr UINT WM_SHOW_TOAST = WM_APP + 51;
 	static constexpr UINT_PTR HIDE_TIMER = 1;
-	// Custom: half a second (was a few seconds), as asked.
-	static constexpr UINT HIDE_AFTER_MS = 500;
+	static constexpr UINT DEFAULT_DURATION_MS = SHORT_DURATION_MS;
 
 	explicit Toast(const ThemeManager *themeManager) : m_themeManager(themeManager)
 	{
@@ -127,7 +130,7 @@ private:
 		case WM_SHOW_TOAST:
 		{
 			std::unique_ptr<std::wstring> text(reinterpret_cast<std::wstring *>(lParam));
-			self->ShowText(*text);
+			self->ShowText(*text, static_cast<UINT>(wParam));
 			return 0;
 		}
 
@@ -188,7 +191,7 @@ private:
 		m_font = CreateFontIndirectW(&logFont);
 	}
 
-	void ShowText(const std::wstring &text)
+	void ShowText(const std::wstring &text, UINT durationMs)
 	{
 		m_text = text;
 		EnsureFont();
@@ -205,9 +208,12 @@ private:
 
 		int padding = Scale(16);
 		int maxWidth = std::max(Scale(240), static_cast<int>(parentRect.right * 7 / 10));
-		int width = std::clamp(static_cast<int>(textSize.cx) + 2 * padding + Scale(6), Scale(220),
-			maxWidth);
-		int height = static_cast<int>(textSize.cy) + 2 * Scale(11);
+		// Custom: the width follows the text (a short message no longer gets a wide card). The old
+		// minimum of 220 px was wider than most messages need.
+		int width = std::clamp(static_cast<int>(textSize.cx) + 2 * padding + Scale(6),
+			Scale(120), maxWidth);
+		// Custom: less height (was text height + 22 px).
+		int height = static_cast<int>(textSize.cy) + 2 * Scale(7);
 
 		// Custom: horizontally in the middle, but near the bottom of the window (was the exact
 		// middle, which covered the file list).
@@ -218,7 +224,9 @@ private:
 			TRUE);
 		SetWindowPos(m_hwnd, HWND_TOP, x, y, width, height, SWP_SHOWWINDOW | SWP_NOACTIVATE);
 		InvalidateRect(m_hwnd, nullptr, FALSE);
-		SetTimer(m_hwnd, HIDE_TIMER, HIDE_AFTER_MS, nullptr);
+		// A new toast replaces the one that is showing, so the old timer has to go first.
+		KillTimer(m_hwnd, HIDE_TIMER);
+		SetTimer(m_hwnd, HIDE_TIMER, durationMs, nullptr);
 	}
 
 	void OnPaint()

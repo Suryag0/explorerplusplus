@@ -26,19 +26,84 @@
 #include "../Helper/Helper.h"
 #include "../Helper/StringHelper.h"
 
-// Custom: "Folder size: ..." text for the preview pane (the size comes from Everything).
-static std::wstring GetFolderSizeText(const std::wstring &path, const Config *config)
+// Custom: "Folder size: ..." text for the preview pane (the size comes from Everything). The lookup
+// itself runs on a background thread now (see the worker below), so nothing here blocks the UI.
+static std::wstring GetFolderSizeText(uint64_t size, const Config *config)
 {
-	auto result = EverythingClient::GetFolderSize(path);
 	auto displayFormat =
 		config->globalFolderSettings.forceSize ? config->globalFolderSettings.sizeDisplayFormat
 											   : SizeDisplayFormat::None;
 
-	std::wstring sizeText = (result.status == EverythingClient::Status::Ok)
-		? FormatSizeString(result.size, displayFormat)
-		: EverythingClient::StatusText(result.status);
+	return L"Folder size: " + FormatSizeString(size, displayFormat);
+}
 
-	return L"Folder size: " + sizeText;
+// Custom: one worker thread per display window. It never touches the window itself: the results are
+// picked up by the UI thread when the view posts WM_FOLDER_SIZES_READY.
+static DWORD WINAPI FolderSizeThreadProc(LPVOID parameter)
+{
+	// The thread keeps its own reference to the shared state, so the state stays alive even if the
+	// window is destroyed while an Everything query is still running.
+	std::unique_ptr<std::shared_ptr<DisplayWindow::FolderSizeState>> owner(
+		static_cast<std::shared_ptr<DisplayWindow::FolderSizeState> *>(parameter));
+	std::shared_ptr<DisplayWindow::FolderSizeState> state = *owner;
+	owner.reset();
+
+	while (true)
+	{
+		FolderSizeRequest request;
+		{
+			std::unique_lock<std::mutex> lock(state->mutex);
+			state->condition.wait(lock, [state] { return state->stop || !state->requests.empty(); });
+
+			if (state->stop)
+			{
+				return 0;
+			}
+
+			request = std::move(state->requests.front());
+			state->requests.pop_front();
+		}
+
+		// The selected files are already counted; only the folders have to be added here.
+		uint64_t total = request.baseSize;
+		bool failed = false;
+
+		for (const auto &path : request.paths)
+		{
+			auto result = EverythingClient::GetFolderSize(path);
+
+			if (result.status != EverythingClient::Status::Ok)
+			{
+				failed = true;
+				break;
+			}
+
+			total += result.size;
+		}
+
+		if (failed)
+		{
+			continue;
+		}
+
+		{
+			std::lock_guard<std::mutex> lock(state->mutex);
+
+			if (state->stop)
+			{
+				return 0;
+			}
+
+			state->results.push_back({ request.token, request.generation, request.expectedLineCount,
+				request.totalSizeLine, total });
+
+			// Wake the UI thread; the result is picked up there (never touched from this thread).
+			if (state->notifyWindow)
+			{
+				PostMessageW(state->notifyWindow, DisplayWindowView::WM_FOLDER_SIZES_READY, 0, 0);
+			}
+		}
+	}
 }
 
 DisplayWindow::DisplayWindow(DisplayWindowView *view, BrowserWindow *browser,
@@ -51,6 +116,21 @@ DisplayWindow::DisplayWindow(DisplayWindowView *view, BrowserWindow *browser,
 	m_resourceLoader(appServices->GetResourceLoader())
 {
 	m_view->SetDelegate(this);
+
+	// Custom: one worker thread for the folder-size lookups (see FolderSizeThreadProc). It's stopped
+	// in the destructor; it never touches the window, so it stays safe until then.
+	m_sizeState = std::make_shared<FolderSizeState>();
+	m_sizeState->notifyWindow = m_view->GetHWND();
+
+	// The thread owns the extra reference (it is released when the thread ends).
+	auto threadState = std::make_unique<std::shared_ptr<FolderSizeState>>(m_sizeState);
+	m_sizeThread = CreateThread(nullptr, 0, FolderSizeThreadProc, threadState.get(), 0,
+		&m_sizeThreadId);
+
+	if (m_sizeThread)
+	{
+		threadState.release();
+	}
 
 	m_connections.push_back(appServices->GetNavigationEvents()->AddCommittedObserver(
 		std::bind(&DisplayWindow::UpdateView, this),
@@ -69,6 +149,32 @@ DisplayWindow::DisplayWindow(DisplayWindowView *view, BrowserWindow *browser,
 
 	m_connections.push_back(appServices->GetTabEvents()->AddSelectedObserver(
 		std::bind(&DisplayWindow::UpdateView, this), TabEventScope::ForBrowser(*m_browser)));
+}
+
+DisplayWindow::~DisplayWindow()
+{
+	m_view->SetDelegate(nullptr);
+
+	if (!m_sizeThread)
+	{
+		return;
+	}
+
+	{
+		std::lock_guard<std::mutex> lock(m_sizeState->mutex);
+		m_sizeState->stop = true;
+		m_sizeState->notifyWindow = nullptr;
+		m_sizeState->requests.clear();
+		m_sizeState->results.clear();
+	}
+
+	m_sizeState->condition.notify_all();
+
+	// The thread can be in the middle of an Everything query, so don't wait forever (the window is
+	// closing anyway and the thread no longer touches anything that belongs to it).
+	WaitForSingleObject(m_sizeThread, 3000);
+	CloseHandle(m_sizeThread);
+	m_sizeThread = nullptr;
 }
 
 void DisplayWindow::UpdateView()
@@ -149,10 +255,10 @@ void DisplayWindow::UpdateViewForZeroFiles(const ShellBrowser *shellBrowser)
 			SHGFI_PIDL | SHGFI_TYPENAME);
 		m_view->BufferText(shfi.szTypeName);
 
-		/* Custom: folder size (Everything). */
+		/* Custom: folder size (Everything, looked up in the background). */
 		if (PathIsDirectory(currentDirectory.c_str()))
 		{
-			m_view->BufferText(GetFolderSizeText(currentDirectory, m_config).c_str());
+			MaybeRequestFolderSize({ currentDirectory });
 		}
 	}
 }
@@ -197,10 +303,10 @@ void DisplayWindow::UpdateViewForOneFile(const ShellBrowserImpl *shellBrowser)
 			/* File (modified) date. */
 			m_view->BufferText(szDisplayDate);
 
-			/* Custom: size of a selected folder (Everything). */
+			/* Custom: size of a selected folder (Everything, looked up in the background). */
 			if (WI_IsFlagSet(wfd.dwFileAttributes, FILE_ATTRIBUTE_DIRECTORY))
 			{
-				m_view->BufferText(GetFolderSizeText(fullItemName, m_config).c_str());
+				MaybeRequestFolderSize({ fullItemName });
 			}
 
 			if (IsImage(fullItemName.c_str()))
@@ -388,20 +494,110 @@ void DisplayWindow::UpdateViewForMultipleFiles(const ShellBrowserImpl *shellBrow
 
 	if (!shellBrowser->InVirtualFolder())
 	{
-		// Custom: the selected folders are counted too (Everything).
-		uint64_t selectionSize = shellBrowser->GetSelectionSize()
-			+ shellBrowser->GetSelectedFoldersSize().value_or(0);
+		// Custom: the selected folders are counted too (Everything). The folder sizes are looked up
+		// in the background; the line is brought up to date when the result arrives (at most 25
+		// folders at a time, so the lookup stays quick).
+		auto folderPaths = shellBrowser->GetSelectedFolderPaths();
+
+		uint64_t fileOnlySize = shellBrowser->GetSelectionSize();
 		auto displayFormat = m_config->globalFolderSettings.forceSize
 			? m_config->globalFolderSettings.sizeDisplayFormat
 			: SizeDisplayFormat::None;
-		auto selectionSizeText = FormatSizeString(selectionSize, displayFormat);
-
 		auto sizeText = m_resourceLoader->LoadString(IDS_GENERAL_TOTALFILESIZE);
-		StringCchPrintf(szTotalSize, std::size(szTotalSize), _T("%s: %s"), sizeText.c_str(),
-			selectionSizeText.c_str());
+
+		if (folderPaths.empty())
+		{
+			auto selectionSizeText = FormatSizeString(fileOnlySize, displayFormat);
+			StringCchPrintf(szTotalSize, std::size(szTotalSize), _T("%s: %s"), sizeText.c_str(),
+				selectionSizeText.c_str());
+		}
+		else
+		{
+			StringCchPrintf(szTotalSize, std::size(szTotalSize), _T("%s: %s"), sizeText.c_str(),
+				L"...");
+			MaybeRequestFolderSize(folderPaths, fileOnlySize, true);
+		}
 	}
 
 	m_view->BufferText(szTotalSize);
+}
+
+// Custom: asks the worker thread for the size of these folders. The result is only used if the
+// preview (and the text length) is still the same when it comes back.
+void DisplayWindow::MaybeRequestFolderSize(const std::vector<std::wstring> &paths, uint64_t baseSize,
+	bool totalSizeLine)
+{
+	if (paths.empty() || !m_sizeThread || !m_sizeState)
+	{
+		return;
+	}
+
+	// The text as it is right now is the base the size line is added to; if the preview changes
+	// before the result arrives (a different item, or more lines such as image details), the result
+	// is dropped instead of being placed in a spot it doesn't belong to.
+	FolderSizeRequest request;
+	request.token = ++m_sizeToken;
+	request.generation = m_view->GetBufferGeneration();
+	request.expectedLineCount = m_view->GetBufferLineCount();
+	request.baseSize = baseSize;
+	request.totalSizeLine = totalSizeLine;
+	request.paths = paths;
+
+	{
+		std::lock_guard<std::mutex> lock(m_sizeState->mutex);
+		// Only the newest request matters: an outdated one would just waste an Everything query.
+		m_sizeState->requests.clear();
+		m_sizeState->requests.push_back(request);
+	}
+
+	m_sizeState->condition.notify_one();
+}
+
+// Custom: called on the UI thread (the worker posted WM_FOLDER_SIZES_READY) to put the finished
+// sizes into the preview.
+void DisplayWindow::ApplyReadyFolderSizes()
+{
+	std::vector<FolderSizeResult> results;
+
+	{
+		std::lock_guard<std::mutex> lock(m_sizeState->mutex);
+		results.swap(m_sizeState->results);
+	}
+
+	for (const auto &result : results)
+	{
+		// A newer lookup (or a new selection) makes this one obsolete.
+		if (result.token != m_sizeToken || result.generation != m_view->GetBufferGeneration())
+		{
+			continue;
+		}
+
+		auto displayFormat = m_config->globalFolderSettings.forceSize
+			? m_config->globalFolderSettings.sizeDisplayFormat
+			: SizeDisplayFormat::None;
+
+		if (result.totalSizeLine)
+		{
+			// Multiple selection: the "Total size: ..." line is the last one and is replaced. The
+			// buffer has to be one line longer, because the placeholder was added after the request
+			// was made.
+			auto sizeText = m_resourceLoader->LoadString(IDS_GENERAL_TOTALFILESIZE);
+			TCHAR szLine[64] = L"";
+			StringCchPrintf(szLine, std::size(szLine), _T("%s: %s"), sizeText.c_str(),
+				FormatSizeString(result.size, displayFormat).c_str());
+			m_view->ReplaceTextIfBufferSize(result.expectedLineCount + 1,
+				result.expectedLineCount, szLine);
+			continue;
+		}
+
+		m_view->AppendTextIfBufferSize(result.expectedLineCount,
+			GetFolderSizeText(result.size, m_config));
+	}
+}
+
+void DisplayWindow::OnFolderSizesReady()
+{
+	ApplyReadyFolderSizes();
 }
 
 void DisplayWindow::OnThumbnailImageClicked(const std::wstring &filePath)
