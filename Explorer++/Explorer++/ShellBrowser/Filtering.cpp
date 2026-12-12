@@ -94,6 +94,15 @@ void ShellBrowserImpl::RemoveFilteredItems()
 
 	int nItems = ListView_GetItemCount(m_listView);
 
+	// Custom: the whole filter pass happens without a redraw. Deleting an item from a list view
+	// repaints everything around it, so a folder of a few hundred items used to repaint hundreds of
+	// times while typing. Now the list is redrawn once, at the end.
+	SendMessage(m_listView, WM_SETREDRAW, FALSE, 0);
+
+	// Custom: only the items that are on screen can be removed (the hidden ones are not in the list
+	// view at all), so the loop runs over the visible list only.
+	bool removedAny = false;
+
 	for (int i = nItems - 1; i >= 0; i--)
 	{
 		int internalIndex = GetItemInternalIndex(i);
@@ -106,8 +115,17 @@ void ShellBrowserImpl::RemoveFilteredItems()
 			if (IsFilenameFiltered(m_itemInfoMap.at(internalIndex).displayName.c_str()))
 			{
 				RemoveFilteredItem(i, internalIndex);
+				removedAny = true;
 			}
 		}
+	}
+
+	SendMessage(m_listView, WM_SETREDRAW, TRUE, 0);
+
+	if (removedAny)
+	{
+		// One invalidation for the whole pass (the old per-item erase made the redraw flicker).
+		InvalidateRect(m_listView, nullptr, FALSE);
 	}
 
 	m_shellBrowserEvents->NotifyItemsChanged(this);
@@ -297,7 +315,9 @@ void ShellBrowserImpl::SetTypeFilter(const std::wstring &filter)
 
 	RestoreSelectionAfterFilter(previousSelection);
 
-	InvalidateRect(m_listView, nullptr, TRUE);
+	// Custom: FALSE (no background erase). With TRUE the list view erased and repainted the whole
+	// client area after every filter step, which is what still made typing feel sluggish.
+	InvalidateRect(m_listView, nullptr, FALSE);
 }
 
 // Custom selection rule for the type-to-filter: the previously selected items that are still shown

@@ -93,3 +93,7 @@ Har custom feature: kya kiya, kaunsi files badli/judi, aur kyun.
 - Status bar ab sirf selected files ka size deta hai (folder size ke liye UI block nahi hota); selected folders ka total preview pane me dikhta hai (`StatusBar.cpp`, `ShellBrowserImpl.cpp` `GetSelectedFolderPaths`).
 - Toast: zip ke do messages 2 sec, baaki sab 1 sec (`Toast.h` `SHORT_DURATION_MS` / `LONG_DURATION_MS`). Toast ki height kam aur width text ke hisaab se (`Toast.h` `ShowText`).
 - `totalDirSize` underflow se bacha (`Filtering.cpp`).
+
+### Round 8 - filter smooth + junction folder size
+- Filter ab bilkul smooth: poora filter pass `WM_SETREDRAW` ke saath chalta hai (ek hi repaint), aur `InvalidateRect(..., FALSE)` se background erase band (`Filtering.cpp` `RemoveFilteredItems`, `SetTypeFilter`). Pehle har delete/step par list view poora erase + repaint karti thi.
+- `mklink /j` junction folder ka size bhi aata hai: Everything me junction ka apna size nahi hota (files real folder ke neeche index hoti hain), isliye worker `StorageLinkHelper::GetLinkTarget()` se target nikal ke us path ka size poochhta hai (`StorageLinkHelper.h` nayi file, `DisplayWindow.cpp` worker). Target bhi indexed na ho to "not indexed" likha aata hai.

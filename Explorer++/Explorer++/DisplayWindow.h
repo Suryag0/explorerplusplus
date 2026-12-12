@@ -51,6 +51,10 @@ public:
 		size_t expectedLineCount = 0;
 		bool totalSizeLine = false;
 		uint64_t size = 0;
+		// Custom: a folder that couldn't be added up shows the reason instead of a number (for
+		// example a junction whose target isn't indexed).
+		bool failed = false;
+		int failureStatus = 0;
 	};
 
 	struct FolderSizeState

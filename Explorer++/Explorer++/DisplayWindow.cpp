@@ -20,22 +20,12 @@
 #include "ShellBrowser/ShellBrowserEvents.h"
 #include "ShellBrowser/ShellBrowserImpl.h"
 #include "ShellItemContextMenuHelper.h"
+#include "StorageLinkHelper.h"
 #include "Tab.h"
 #include "TabBar.h"
 #include "TabEvents.h"
 #include "../Helper/Helper.h"
 #include "../Helper/StringHelper.h"
-
-// Custom: "Folder size: ..." text for the preview pane (the size comes from Everything). The lookup
-// itself runs on a background thread now (see the worker below), so nothing here blocks the UI.
-static std::wstring GetFolderSizeText(uint64_t size, const Config *config)
-{
-	auto displayFormat =
-		config->globalFolderSettings.forceSize ? config->globalFolderSettings.sizeDisplayFormat
-											   : SizeDisplayFormat::None;
-
-	return L"Folder size: " + FormatSizeString(size, displayFormat);
-}
 
 // Custom: one worker thread per display window. It never touches the window itself: the results are
 // picked up by the UI thread when the view posts WM_FOLDER_SIZES_READY.
@@ -67,6 +57,7 @@ static DWORD WINAPI FolderSizeThreadProc(LPVOID parameter)
 		// The selected files are already counted; only the folders have to be added here.
 		uint64_t total = request.baseSize;
 		bool failed = false;
+		auto failureStatus = EverythingClient::Status::NotFound;
 
 		for (const auto &path : request.paths)
 		{
@@ -74,16 +65,28 @@ static DWORD WINAPI FolderSizeThreadProc(LPVOID parameter)
 
 			if (result.status != EverythingClient::Status::Ok)
 			{
+				// Custom: a junction (`mklink /j`) has no size in Everything, because the contents
+				// are indexed under the real folder. Ask for the folder itself first (a junction
+				// isn't found that way), then use the target path it points at.
+				auto linkTarget = StorageLinkHelper::GetLinkTarget(path);
+				auto linkResult = linkTarget.empty()
+					? result
+					: EverythingClient::GetFolderSize(linkTarget);
+
+				if (linkResult.status == EverythingClient::Status::Ok)
+				{
+					total += linkResult.size;
+					continue;
+				}
+
 				failed = true;
+				failureStatus = linkResult.status == EverythingClient::Status::NotFound
+					? result.status
+					: linkResult.status;
 				break;
 			}
 
 			total += result.size;
-		}
-
-		if (failed)
-		{
-			continue;
 		}
 
 		{
@@ -95,7 +98,7 @@ static DWORD WINAPI FolderSizeThreadProc(LPVOID parameter)
 			}
 
 			state->results.push_back({ request.token, request.generation, request.expectedLineCount,
-				request.totalSizeLine, total });
+				request.totalSizeLine, total, failed, failureStatus });
 
 			// Wake the UI thread; the result is picked up there (never touched from this thread).
 			if (state->notifyWindow)
@@ -576,22 +579,35 @@ void DisplayWindow::ApplyReadyFolderSizes()
 			? m_config->globalFolderSettings.sizeDisplayFormat
 			: SizeDisplayFormat::None;
 
+		// Custom: a folder that couldn't be added up shows the reason (a junction whose target isn't
+		// indexed says "not indexed" instead of a number).
+		std::wstring sizeText;
+
+		if (result.failed)
+		{
+			sizeText = EverythingClient::StatusText(
+				static_cast<EverythingClient::Status>(result.failureStatus));
+		}
+		else
+		{
+			sizeText = FormatSizeString(result.size, displayFormat);
+		}
+
 		if (result.totalSizeLine)
 		{
 			// Multiple selection: the "Total size: ..." line is the last one and is replaced. The
 			// buffer has to be one line longer, because the placeholder was added after the request
 			// was made.
-			auto sizeText = m_resourceLoader->LoadString(IDS_GENERAL_TOTALFILESIZE);
+			auto totalLabel = m_resourceLoader->LoadString(IDS_GENERAL_TOTALFILESIZE);
 			TCHAR szLine[64] = L"";
-			StringCchPrintf(szLine, std::size(szLine), _T("%s: %s"), sizeText.c_str(),
-				FormatSizeString(result.size, displayFormat).c_str());
+			StringCchPrintf(szLine, std::size(szLine), _T("%s: %s"), totalLabel.c_str(),
+				sizeText.c_str());
 			m_view->ReplaceTextIfBufferSize(result.expectedLineCount + 1,
 				result.expectedLineCount, szLine);
 			continue;
 		}
 
-		m_view->AppendTextIfBufferSize(result.expectedLineCount,
-			GetFolderSizeText(result.size, m_config));
+		m_view->AppendTextIfBufferSize(result.expectedLineCount, L"Folder size: " + sizeText);
 	}
 }
 
