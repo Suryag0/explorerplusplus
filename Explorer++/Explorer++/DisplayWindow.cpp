@@ -98,7 +98,7 @@ static DWORD WINAPI FolderSizeThreadProc(LPVOID parameter)
 			}
 
 			state->results.push_back({ request.token, request.generation, request.expectedLineCount,
-				request.totalSizeLine, total, failed, failureStatus });
+				request.totalSizeLine, total, failed, static_cast<int>(failureStatus) });
 
 			// Wake the UI thread; the result is picked up there (never touched from this thread).
 			if (state->notifyWindow)
