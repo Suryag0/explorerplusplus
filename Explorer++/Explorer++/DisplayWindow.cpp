@@ -11,6 +11,8 @@
 #include "DisplayWindowContextMenu.h"
 #include "DisplayWindowView.h"
 #include "EverythingClient.h"
+#include "FolderLinkMap.h"
+#include "FolderWalkHelper.h"
 #include "IconFetcher.h"
 #include "MainResource.h"
 #include "PopupMenuView.h"
@@ -61,32 +63,62 @@ static DWORD WINAPI FolderSizeThreadProc(LPVOID parameter)
 
 		for (const auto &path : request.paths)
 		{
+			// Custom: three ways to get a folder size, in order of speed:
+			// 1. Everything (instant, but only for folders it has indexed),
+			// 2. the manually mapped path from folderlinks.txt (a junction pointed at a real path),
+			// 3. walking the folder (slow, but always correct and it follows junctions).
 			auto result = EverythingClient::GetFolderSize(path);
 
-			if (result.status != EverythingClient::Status::Ok)
+			if (result.status == EverythingClient::Status::Ok)
 			{
-				// Custom: a junction (`mklink /j`) has no size in Everything, because the contents
-				// are indexed under the real folder. Ask for the folder itself first (a junction
-				// isn't found that way), then use the target path it points at.
-				auto linkTarget = StorageLinkHelper::GetLinkTarget(path);
-				auto linkResult = linkTarget.empty()
-					? result
-					: EverythingClient::GetFolderSize(linkTarget);
+				total += result.size;
+				continue;
+			}
+
+			// Mapped path (folderlinks.txt): a junction can be pointed at a folder Everything knows.
+			auto mappedPath = FolderLinkMap::Get().MapPath(path);
+
+			if (!mappedPath.empty())
+			{
+				auto mappedResult = EverythingClient::GetFolderSize(mappedPath);
+
+				if (mappedResult.status == EverythingClient::Status::Ok)
+				{
+					total += mappedResult.size;
+					continue;
+				}
+			}
+
+			// Auto-detected junction target (mklink /j). Everything keeps the contents under the
+			// real folder, so the target is asked directly.
+			auto linkTarget = StorageLinkHelper::GetLinkTarget(path);
+
+			if (!linkTarget.empty())
+			{
+				auto linkResult = EverythingClient::GetFolderSize(linkTarget);
 
 				if (linkResult.status == EverythingClient::Status::Ok)
 				{
 					total += linkResult.size;
 					continue;
 				}
-
-				failed = true;
-				failureStatus = linkResult.status == EverythingClient::Status::NotFound
-					? result.status
-					: linkResult.status;
-				break;
 			}
 
-			total += result.size;
+			// Last resort: count the files here. Only happens for folders Everything doesn't know, so
+			// it's rare, and it runs on this thread (never on the UI thread).
+			auto walkResult = FolderWalkHelper::GetFolderSize(
+				mappedPath.empty() ? path : mappedPath);
+
+			if (walkResult.ok)
+			{
+				total += walkResult.size;
+				continue;
+			}
+
+			// Nothing worked (no Everything and an unreadable folder): show why.
+			failed = true;
+			failureStatus = result.status;
+			break;
 		}
 
 		{

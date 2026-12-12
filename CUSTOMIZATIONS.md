@@ -97,3 +97,9 @@ Har custom feature: kya kiya, kaunsi files badli/judi, aur kyun.
 ### Round 8 - filter smooth + junction folder size
 - Filter ab bilkul smooth: poora filter pass `WM_SETREDRAW` ke saath chalta hai (ek hi repaint), aur `InvalidateRect(..., FALSE)` se background erase band (`Filtering.cpp` `RemoveFilteredItems`, `SetTypeFilter`). Pehle har delete/step par list view poora erase + repaint karti thi.
 - `mklink /j` junction folder ka size bhi aata hai: Everything me junction ka apna size nahi hota (files real folder ke neeche index hoti hain), isliye worker `StorageLinkHelper::GetLinkTarget()` se target nikal ke us path ka size poochhta hai (`StorageLinkHelper.h` nayi file, `DisplayWindow.cpp` worker). Target bhi indexed na ho to "not indexed" likha aata hai.
+
+### Round 9 - junction / mapped folder size
+- Folder size ab teen tarah se: (1) Everything, (2) `folderlinks.txt` me manual mapping, (3) khud folder walk (`FolderWalkHelper.h` nayi file, background thread me).
+- `folderlinks.txt` (exe ke saath, pehli baar khud ban jaati hai): `link path = real path`. Us path aur uske neeche ke saare folders redirect ho jaate hain. Manually likhne se kaam chalega jab auto-detect fail ho (`FolderLinkMap.h` nayi file).
+- Auto junction detect pehle jaisa: `StorageLinkHelper.h` se target nikal ke Everything se poochha jaata hai.
+- Walk fallback junction ke aar-paar bhi chalta hai (FindFirstFileW), depth limit se loop nahi hota.
