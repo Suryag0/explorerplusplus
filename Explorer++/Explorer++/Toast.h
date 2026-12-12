@@ -54,7 +54,8 @@ private:
 	static constexpr wchar_t CLASS_NAME[] = L"Explorer++Toast";
 	static constexpr UINT WM_SHOW_TOAST = WM_APP + 51;
 	static constexpr UINT_PTR HIDE_TIMER = 1;
-	static constexpr UINT HIDE_AFTER_MS = 3500;
+	// Custom: half a second (was a few seconds), as asked.
+	static constexpr UINT HIDE_AFTER_MS = 500;
 
 	explicit Toast(const ThemeManager *themeManager) : m_themeManager(themeManager)
 	{
@@ -208,9 +209,10 @@ private:
 			maxWidth);
 		int height = static_cast<int>(textSize.cy) + 2 * Scale(11);
 
-		// In the middle of the window.
+		// Custom: horizontally in the middle, but near the bottom of the window (was the exact
+		// middle, which covered the file list).
 		int x = (static_cast<int>(parentRect.right) - width) / 2;
-		int y = (static_cast<int>(parentRect.bottom) - height) / 2;
+		int y = static_cast<int>(parentRect.bottom) - height - Scale(64);
 
 		SetWindowRgn(m_hwnd, CreateRoundRectRgn(0, 0, width + 1, height + 1, Scale(12), Scale(12)),
 			TRUE);

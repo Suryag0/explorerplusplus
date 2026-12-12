@@ -305,10 +305,12 @@ private:
 		POINT topLeft = { comboRect.left, comboRect.top };
 		ScreenToClient(parent, &topLeft);
 
-		int leftInset = Scale(28);
+		// Custom: the whole control is covered (icon included - it is drawn here instead). A smaller
+		// inset left the combo's own icon and the first characters of its text visible next to the
+		// breadcrumb, and a smaller height left a thin strip above and below.
 		int rightInset = GetSystemMetrics(SM_CXVSCROLL) + Scale(2);
-		int width = (comboRect.right - comboRect.left) - leftInset - rightInset;
-		int height = (comboRect.bottom - comboRect.top) - 4;
+		int width = (comboRect.right - comboRect.left) - rightInset;
+		int height = comboRect.bottom - comboRect.top;
 
 		if (width < Scale(40) || height < 4)
 		{
@@ -317,12 +319,48 @@ private:
 		}
 
 		m_font = reinterpret_cast<HFONT>(SendMessageW(m_comboEx, WM_GETFONT, 0, 0));
+		ReadComboIcon();
 
-		SetWindowPos(m_hwnd, HWND_TOP, topLeft.x + leftInset, topLeft.y + 2, width, height,
+		SetWindowPos(m_hwnd, HWND_TOP, topLeft.x, topLeft.y, width, height,
 			SWP_SHOWWINDOW | SWP_NOACTIVATE);
 		Relayout();
 		InvalidateRect(m_hwnd, nullptr, FALSE);
 	}
+
+	// Custom: the icon of the combo box (its image list and the image index of the item that is
+	// shown), so that it can be drawn at the left of the breadcrumb.
+	void ReadComboIcon()
+	{
+		m_comboImageList = reinterpret_cast<HIMAGELIST>(
+			SendMessageW(m_comboEx, CBEM_GETIMAGELIST, 0, 0));
+
+		COMBOBOXEXITEMW item = {};
+		item.mask = CBEIF_IMAGE;
+		item.iItem = static_cast<INT_PTR>(-1);
+		m_comboIconIndex = SendMessageW(m_comboEx, CBEM_GETITEMW, 0,
+			reinterpret_cast<LPARAM>(&item))
+			? static_cast<int>(item.iImage)
+			: -1;
+	}
+
+	// Custom: width taken at the left by the icon (0 when there is no icon).
+	int IconWidth() const
+	{
+		if (!m_comboImageList || m_comboIconIndex < 0)
+		{
+			return 0;
+		}
+
+		int iconWidth = 0;
+		int iconHeight = 0;
+		ImageList_GetIconSize(m_comboImageList, &iconWidth, &iconHeight);
+		return iconWidth + Scale(8);
+	}
+
+	// Custom: the icon of the combo box (image list + index), drawn at the left of the breadcrumb.
+	HIMAGELIST m_comboImageList = nullptr;
+	int m_comboIconIndex = -1;
+	RECT m_iconRect = {};
 
 	int MeasureText(HDC dc, const std::wstring &text) const
 	{
@@ -350,6 +388,11 @@ private:
 		int separatorWidth = Scale(14);
 		int ellipsisWidth = MeasureText(dc, L"...") + 2 * padding;
 
+		// Custom: the combo's icon is drawn here, so its width is taken away from the room the
+		// parts have.
+		int iconWidth = IconWidth();
+		m_iconRect = iconWidth > 0 ? RECT{ 0, 0, iconWidth, client.bottom } : RECT{};
+
 		std::vector<int> widths;
 
 		for (const auto &crumb : m_crumbs)
@@ -358,7 +401,7 @@ private:
 		}
 
 		// How many parts (from the end) fit.
-		int available = client.right;
+		int available = client.right - iconWidth;
 		int first = static_cast<int>(m_crumbs.size());
 		int used = 0;
 
@@ -382,7 +425,7 @@ private:
 		}
 
 		m_firstShown = first;
-		int x = 0;
+		int x = iconWidth;
 
 		if (first > 0)
 		{
@@ -448,6 +491,20 @@ private:
 		HBRUSH backgroundBrush = CreateSolidBrush(background);
 		FillRect(dc, &client, backgroundBrush);
 		DeleteObject(backgroundBrush);
+
+		// Custom: the combo's folder icon, at the left (the combo itself is covered now).
+		if (m_comboImageList && m_comboIconIndex >= 0 && m_iconRect.right > 0)
+		{
+			int iconW = 0;
+			int iconH = 0;
+			ImageList_GetIconSize(m_comboImageList, &iconW, &iconH);
+
+			if (iconW > 0 && iconH > 0)
+			{
+				int iconY = (client.bottom - iconH) / 2;
+				ImageList_Draw(m_comboImageList, m_comboIconIndex, dc, Scale(4), iconY, ILD_NORMAL);
+			}
+		}
 
 		HGDIOBJ oldFont = m_font ? SelectObject(dc, m_font) : nullptr;
 		SetBkMode(dc, TRANSPARENT);
