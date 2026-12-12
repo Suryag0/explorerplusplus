@@ -1992,7 +1992,9 @@ void ShellBrowserImpl::SetCustomRowHeight()
 		// The icon of a row (and the default row) is a little taller than the text, so the row is
 		// based on the font height plus a fixed amount of breathing room.
 		int rowHeight = metric.tmHeight + metric.tmExternalLeading + MulDiv(10, metric.tmHeight, 16);
-		SendMessageW(m_listView, LVM_SETITEMHEIGHT, 0, static_cast<LPARAM>(rowHeight));
+		// LVM_FIRST + 41 (LVM_SETITEMHEIGHT). The constant isn't always declared by the SDK that is
+		// used for the build, so the value is written out.
+		SendMessageW(m_listView, LVM_FIRST + 41, 0, static_cast<LPARAM>(rowHeight));
 	}
 
 	SelectObject(dc, oldFont);
