@@ -171,6 +171,9 @@ Har custom feature: kya kiya, kaunsi files badli/judi, aur kyun.
 - **Crash safety**: Font/image paths ko defensive banaya (null checks, valid handle checks) taaki Ctrl +/- se crash na ho.
 - **Size upar fixed** (`DisplayWindowView.cpp` `DrawSummary`, `DisplayWindow.cpp`): summary lines (Total size, selection count, directory counts) ab `'\x01'` marker se header ke neeche, preview block se upar draw hoti hain — pehle single-select me size preview ke neeche (centre) aata tha. Folder select pe label ab "Total size:" hai ("Folder size:" nahi).
 
+### Round 16d - launch crash fix
+- `BrowserViewImpl.h/.cpp`: `ApplyMenuBarVisibility` constructor se hata kar `WM_SHOWWINDOW` pe move kiya (`m_menuBarVisibilityApplied` flag se ek baar call hota hai). Constructor mein `SetMenu(nullptr)` + `RedrawWindow(RDW_FRAME)` pehli baar window hidden state mein call hota tha jisse launch par crash (CHECK/DebugBreak) hota tha. Ab window dikhne ke baad menu bar hide hoti hai.
+
 ### Round 17 - bookmark section cross button replace
 - `FoldersPaneToolbar.cpp`: `CloseButton` (cross/X button jo folders pane hide karne ke liye `showFolders = false` karta tha) hata diya. Uski jagah `ManageBookmarksButton` joda — `Icon::Bookmarks` icon, tooltip "Manage Bookmarks" (`IDS_TOOLBAR_MANAGEBOOKMARKS`), click par `IDM_BOOKMARKS_MANAGE_BOOKMARKS` post hota hai jisse `ManageBookmarksDialog` khulta hai (`FoldersPaneView` ka pehle se maujood "..." button bhi wahi kaam karta hai).
 

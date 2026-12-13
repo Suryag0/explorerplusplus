@@ -105,6 +105,7 @@ private:
 	// Custom: menu bar (File/Edit/...) show/hide. The handle is captured after the menu is first
 	// attached, so it can be detached and re-attached without destroying the menu.
 	HMENU m_mainMenuHandle = nullptr;
+	bool m_menuBarVisibilityApplied = false;
 	void ApplyMenuBarVisibility(bool show);
 
 	std::unique_ptr<ThemeWindowTracker> m_themeWindowTracker;

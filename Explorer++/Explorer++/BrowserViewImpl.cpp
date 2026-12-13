@@ -79,7 +79,6 @@ BrowserViewImpl::BrowserViewImpl(BrowserWindow *browser, const RECT &bounds,
 	// Custom: menu bar visibility (hidden by default, toggle in Appearance options). Capture the
 	// menu handle while it is attached, then detach/re-attach it as the setting changes.
 	m_mainMenuHandle = ::GetMenu(GetHWND());
-	ApplyMenuBarVisibility(m_config->showMenuBar.get());
 	m_connections.push_back(m_config->showMenuBar.addObserver(
 		std::bind_front(&BrowserViewImpl::ApplyMenuBarVisibility, this)));
 
@@ -238,6 +237,14 @@ LRESULT BrowserViewImpl::WndProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lPar
 		if (OnActivate(LOWORD(wParam), HIWORD(wParam)))
 		{
 			return 0;
+		}
+		break;
+
+	case WM_SHOWWINDOW:
+		if (wParam && !m_menuBarVisibilityApplied)
+		{
+			m_menuBarVisibilityApplied = true;
+			ApplyMenuBarVisibility(m_config->showMenuBar.get());
 		}
 		break;
 
