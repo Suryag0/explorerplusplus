@@ -4,6 +4,7 @@
 
 #include "stdafx.h"
 #include "FilesFoldersOptionsPage.h"
+#include "AppServices.h"
 #include "Config.h"
 #include "MainResource.h"
 #include "ResourceLoader.h"
@@ -22,10 +23,11 @@
 
 FilesFoldersOptionsPage::FilesFoldersOptionsPage(HWND parent, const ResourceLoader *resourceLoader,
 	TabList *tabList, Config *config, SettingChangedCallback settingChangedCallback,
-	HWND tooltipWindow) :
+	HWND tooltipWindow, AppServices *appServices) :
 	OptionsPage(IDD_OPTIONS_FILES_FOLDERS, IDS_OPTIONS_FILES_FOLDERS_TITLE, parent, resourceLoader,
 		config, settingChangedCallback, tooltipWindow),
-	m_tabList(tabList)
+	m_tabList(tabList),
+	m_appServices(appServices)
 {
 }
 
@@ -275,6 +277,13 @@ void FilesFoldersOptionsPage::OnCommand(WPARAM wParam, LPARAM lParam)
 			{
 				SetDlgItemTextW(GetDialog(), IDC_OPTIONS_SEVENZIP_PATH, fileName);
 			}
+		}
+		break;
+
+		case IDC_OPTIONS_SHORTCUTS:
+		{
+			ShortcutEditor::Show(GetDialog(),
+				m_appServices->GetAcceleratorManager());
 		}
 		break;
 

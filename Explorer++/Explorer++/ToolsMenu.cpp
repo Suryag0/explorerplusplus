@@ -76,16 +76,6 @@ void ToolsMenu::BuildMenu()
 			.SetHelpText(m_resourceLoader->LoadString(IDS_TOOLS_OPTIONS_HELP_TEXT))
 			.SetAcceleratorText(GetAcceleratorTextForId(IDM_TOOLS_OPTIONS))
 			.SetSelectedCallback([this] { ExecuteBrowserCommand(IDM_TOOLS_OPTIONS); }));
-
-	// Custom: keyboard shortcut editor.
-	m_rootMenuView->AppendItem(MenuItemParams(L"Shortcuts...")
-			.SetHelpText(L"View and change keyboard shortcuts")
-			.SetSelectedCallback(
-				[this]
-				{
-					ShortcutEditor::Show(m_browser->GetView()->GetHWND(),
-						const_cast<AcceleratorManager *>(m_acceleratorManager));
-				}));
 }
 
 void ToolsMenu::ExecuteBrowserCommand(int command)

@@ -30,6 +30,9 @@
 #include "../Helper/Helper.h"
 #include "../Helper/StringHelper.h"
 
+#include <cstdio>
+#include <sstream>
+
 // Custom (diagnostics): appends one line to folder_size_log.txt next to the exe (portable, like the
 // rest of the settings). The file is truncated at startup so it only ever holds the current run.
 static void WriteSizeLog(const std::wstring &line)
@@ -352,6 +355,50 @@ void DisplayWindow::UpdateViewForZeroFiles(const ShellBrowser *shellBrowser)
 		if (PathIsDirectory(currentDirectory.c_str()))
 		{
 			MaybeRequestFolderSize({ currentDirectory });
+
+			// Custom: show top-level file / folder counts for the current directory.
+			int numFiles = 0;
+			int numFolders = 0;
+
+			WIN32_FIND_DATAW findData;
+			std::wstring pattern = currentDirectory;
+			if (!pattern.empty() && pattern.back() != L'\\' && pattern.back() != L'/')
+			{
+				pattern += L'\\';
+			}
+			pattern += L'*';
+
+			HANDLE findHandle = FindFirstFileW(pattern.c_str(), &findData);
+
+			if (findHandle != INVALID_HANDLE_VALUE)
+			{
+				do
+				{
+					if (wcscmp(findData.cFileName, L".") == 0 ||
+						wcscmp(findData.cFileName, L"..") == 0)
+					{
+						continue;
+					}
+
+					if (findData.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY)
+					{
+						numFolders++;
+					}
+					else
+					{
+						numFiles++;
+					}
+				} while (FindNextFileW(findHandle, &findData));
+
+				FindClose(findHandle);
+			}
+
+			// Custom: show top-level file / folder counts for the current directory.
+			TCHAR szCounts[128] = L"";
+			StringCchPrintf(szCounts, std::size(szCounts),
+				L"Folders: %d, Files: %d, Total: %d", numFolders, numFiles,
+				numFolders + numFiles);
+			m_view->BufferText(szCounts);
 		}
 	}
 }
@@ -401,116 +448,92 @@ void DisplayWindow::UpdateViewForOneFile(const ShellBrowserImpl *shellBrowser)
 			{
 				MaybeRequestFolderSize({ fullItemName });
 			}
-
-			if (IsImage(fullItemName.c_str()))
+			else
 			{
-				TCHAR szOutput[256];
-				UINT uWidth;
-				UINT uHeight;
-				Gdiplus::Image *pimg = nullptr;
+				// Custom: show the file size for a selected file.
+				ULARGE_INTEGER fileSize;
+				fileSize.LowPart = wfd.nFileSizeLow;
+				fileSize.HighPart = wfd.nFileSizeHigh;
+				auto sizeText = m_resourceLoader->LoadString(IDS_GENERAL_TOTALFILESIZE);
+				TCHAR szSize[64] = L"";
+				StringCchPrintf(szSize, std::size(szSize), _T("%s: %s"), sizeText.c_str(),
+					FormatSizeString(fileSize.QuadPart).c_str());
+				m_view->BufferText(szSize);
+			}
 
-				pimg = new Gdiplus::Image(fullItemName.c_str(), FALSE);
-
-				if (pimg->GetLastStatus() == Gdiplus::Ok)
+			// Custom: text file preview for .txt, .md, .csv (and similar plain-text files).
+			if (!WI_IsFlagSet(wfd.dwFileAttributes, FILE_ATTRIBUTE_DIRECTORY))
+			{
+				std::wstring ext = fullItemName;
+				auto dot = ext.find_last_of(L'.');
+				if (dot != std::wstring::npos)
 				{
-					uWidth = pimg->GetWidth();
-					auto imageWidthTemplate =
-						m_resourceLoader->LoadString(IDS_GENERAL_DISPLAYWINDOW_IMAGEWIDTH);
-					StringCchPrintf(szOutput, std::size(szOutput), imageWidthTemplate.c_str(),
-						uWidth);
-					m_view->BufferText(szOutput);
+					ext = ext.substr(dot + 1);
+				}
 
-					uHeight = pimg->GetHeight();
-					auto imageHeightTemplate =
-						m_resourceLoader->LoadString(IDS_GENERAL_DISPLAYWINDOW_IMAGEHEIGHT);
-					StringCchPrintf(szOutput, std::size(szOutput), imageHeightTemplate.c_str(),
-						uHeight);
-					m_view->BufferText(szOutput);
+				if (_wcsicmp(ext.c_str(), L"txt") == 0 ||
+					_wcsicmp(ext.c_str(), L"md") == 0 ||
+					_wcsicmp(ext.c_str(), L"csv") == 0 ||
+					_wcsicmp(ext.c_str(), L"log") == 0 ||
+					_wcsicmp(ext.c_str(), L"ini") == 0)
+				{
+					std::wstring previewText;
+					constexpr size_t MAX_PREVIEW_CHARS = 2000;
 
-					Gdiplus::PixelFormat format;
-					UINT uBitDepth;
+					FILE *file = nullptr;
+					_wfopen_s(&file, fullItemName.c_str(), L"r, ccs=UTF-8");
 
-					format = pimg->GetPixelFormat();
-
-					switch (format)
+					if (!file)
 					{
-					case PixelFormat1bppIndexed:
-						uBitDepth = 1;
-						break;
-
-					case PixelFormat4bppIndexed:
-						uBitDepth = 4;
-						break;
-
-					case PixelFormat8bppIndexed:
-						uBitDepth = 8;
-						break;
-
-					case PixelFormat16bppARGB1555:
-					case PixelFormat16bppGrayScale:
-					case PixelFormat16bppRGB555:
-					case PixelFormat16bppRGB565:
-						uBitDepth = 16;
-						break;
-
-					case PixelFormat24bppRGB:
-						uBitDepth = 24;
-						break;
-
-					case PixelFormat32bppARGB:
-					case PixelFormat32bppPARGB:
-					case PixelFormat32bppRGB:
-						uBitDepth = 32;
-						break;
-
-					case PixelFormat48bppRGB:
-						uBitDepth = 48;
-						break;
-
-					case PixelFormat64bppARGB:
-					case PixelFormat64bppPARGB:
-						uBitDepth = 64;
-						break;
-
-					default:
-						uBitDepth = 0;
-						break;
+						_wfopen_s(&file, fullItemName.c_str(), L"r");
 					}
 
-					if (uBitDepth == 0)
+					if (file)
 					{
-						auto bitDepthUnknownText =
-							m_resourceLoader->LoadString(IDS_GENERAL_DISPLAYWINDOW_BITDEPTHUNKNOWN);
-						StringCchCopy(szOutput, std::size(szOutput), bitDepthUnknownText.c_str());
+						std::vector<char> buffer(MAX_PREVIEW_CHARS + 1);
+						size_t bytesRead = fread(buffer.data(), 1, MAX_PREVIEW_CHARS, file);
+						buffer[bytesRead] = '\0';
+						fclose(file);
+
+						// Convert to wide string.
+						int wideLen = MultiByteToWideChar(CP_UTF8, 0, buffer.data(),
+							static_cast<int>(bytesRead), nullptr, 0);
+						if (wideLen > 0)
+						{
+							previewText.resize(wideLen);
+							MultiByteToWideChar(CP_UTF8, 0, buffer.data(),
+								static_cast<int>(bytesRead), previewText.data(), wideLen);
+						}
+					}
+
+					if (!previewText.empty())
+					{
+						// Split into lines and cap the number of lines shown.
+						std::wstring line;
+						std::wstringstream ss(previewText);
+						int lineCount = 0;
+						constexpr int MAX_PREVIEW_LINES = 40;
+
+						while (std::getline(ss, line) && lineCount < MAX_PREVIEW_LINES)
+						{
+							if (!line.empty() && line.back() == L'\r')
+							{
+								line.pop_back();
+							}
+							m_view->BufferText(line.c_str());
+							lineCount++;
+						}
+
+						if (lineCount >= MAX_PREVIEW_LINES)
+						{
+							m_view->BufferText(L"...");
+						}
 					}
 					else
 					{
-						auto bitDepthTemplate =
-							m_resourceLoader->LoadString(IDS_GENERAL_DISPLAYWINDOW_BITDEPTH);
-						StringCchPrintf(szOutput, std::size(szOutput), bitDepthTemplate.c_str(),
-							uBitDepth);
+						m_view->BufferText(L"(empty or unreadable file)");
 					}
-
-					m_view->BufferText(szOutput);
-
-					Gdiplus::REAL res;
-
-					res = pimg->GetHorizontalResolution();
-					auto horizontalResolutionTemplate = m_resourceLoader->LoadString(
-						IDS_GENERAL_DISPLAYWINDOW_HORIZONTALRESOLUTION);
-					StringCchPrintf(szOutput, std::size(szOutput),
-						horizontalResolutionTemplate.c_str(), res);
-					m_view->BufferText(szOutput);
-
-					res = pimg->GetVerticalResolution();
-					auto verticalResolutionTemplate =
-						m_resourceLoader->LoadString(IDS_GENERAL_DISPLAYWINDOW_VERTICALRESOLUTION);
-					StringCchPrintf(szOutput, std::size(szOutput),
-						verticalResolutionTemplate.c_str(), res);
-					m_view->BufferText(szOutput);
 				}
-
-				delete pimg;
 			}
 
 			/* Only attempt to show file previews for files (not folders). Also, only

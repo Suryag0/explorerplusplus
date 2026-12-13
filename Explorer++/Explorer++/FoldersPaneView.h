@@ -16,7 +16,6 @@ class MainFontSetter;
 class MenuHelpTextHost;
 class ResourceLoader;
 class ThemeManager;
-
 class FoldersPaneView : public ViewBase
 {
 public:
@@ -68,6 +67,7 @@ private:
 	const std::wstring m_foldersText;
 	const ThemeManager *const m_themeManager;
 	HWND m_treeView = nullptr;
+	HWND m_manageButton = nullptr;
 	HFONT m_font = nullptr;
 	wil::unique_hfont m_defaultFont;
 	std::unique_ptr<MainFontSetter> m_fontSetter;
@@ -77,4 +77,6 @@ private:
 	bool m_resizing = false;
 	std::optional<int> m_resizeDistanceToEdge;
 	ResizeRequestedCallback m_resizeRequestedCallback;
+
+	void OnManageBookmarksClicked();
 };

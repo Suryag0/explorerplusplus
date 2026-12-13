@@ -3,6 +3,7 @@
 // See LICENSE in the top level directory
 
 #include "stdafx.h"
+#include "AppServices.h"
 #include "OptionsDialog.h"
 #include "AdvancedOptionsPage.h"
 #include "AppearanceOptionsPage.h"
@@ -25,18 +26,21 @@
 #include <ranges>
 
 OptionsDialog *OptionsDialog::Create(const ResourceLoader *resourceLoader, HWND parent,
-	AppController *appController, Config *config, DarkModeManager *darkModeManager,
-	WindowThemeManager *windowThemeManager, TabList *tabList)
+	AppController *appController, AppServices *appServices, Config *config,
+	DarkModeManager *darkModeManager, WindowThemeManager *windowThemeManager,
+	TabList *tabList)
 {
-	return new OptionsDialog(resourceLoader, parent, appController, config, darkModeManager,
-		windowThemeManager, tabList);
+	return new OptionsDialog(resourceLoader, parent, appController, appServices, config,
+		darkModeManager, windowThemeManager, tabList);
 }
 
 OptionsDialog::OptionsDialog(const ResourceLoader *resourceLoader, HWND parent,
-	AppController *appController, Config *config, DarkModeManager *darkModeManager,
-	WindowThemeManager *windowThemeManager, TabList *tabList) :
+	AppController *appController, AppServices *appServices, Config *config,
+	DarkModeManager *darkModeManager, WindowThemeManager *windowThemeManager,
+	TabList *tabList) :
 	BaseDialog(resourceLoader, IDD_OPTIONS, parent, DialogSizingType::Both, Icon::Options),
 	m_appController(appController),
+	m_appServices(appServices),
 	m_config(config),
 	m_darkModeManager(darkModeManager),
 	m_windowThemeManager(windowThemeManager),
@@ -140,7 +144,7 @@ void OptionsDialog::AddPages()
 	AddPage(std::make_unique<FontsOptionsPage>(m_hDlg, m_resourceLoader, m_config,
 		std::bind(&OptionsDialog::OnSettingChanged, this), m_tipWnd));
 	AddPage(std::make_unique<FilesFoldersOptionsPage>(m_hDlg, m_resourceLoader, m_tabList, m_config,
-		std::bind(&OptionsDialog::OnSettingChanged, this), m_tipWnd));
+		std::bind(&OptionsDialog::OnSettingChanged, this), m_tipWnd, m_appServices));
 	AddPage(std::make_unique<WindowOptionsPage>(m_hDlg, m_resourceLoader, m_config,
 		std::bind(&OptionsDialog::OnSettingChanged, this), m_tipWnd));
 	AddPage(std::make_unique<TabsOptionsPage>(m_hDlg, m_resourceLoader, m_config,

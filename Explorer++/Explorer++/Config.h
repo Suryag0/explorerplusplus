@@ -43,7 +43,7 @@ struct Config
 	const std::wstring defaultTabDirectoryStatic = GetComputerFolderPath();
 	ChangeNotifyMode changeNotifyMode = ChangeNotifyMode::Shell;
 	bool dualPane = false;
-	ValueWrapper<bool> showStatusBar = true;
+	ValueWrapper<bool> showStatusBar = false;
 	ValueWrapper<bool> showDisplayWindow = true;
 	bool alwaysOpenNewTab = false;
 	bool openNewTabNextToCurrent = false;
@@ -92,9 +92,9 @@ struct Config
 	// Toolbar display settings
 	ValueWrapper<bool> showFolders = true;
 	ValueWrapper<bool> showAddressBar = true;
-	ValueWrapper<bool> showMainToolbar = true;
+	ValueWrapper<bool> showMainToolbar = false;
 	ValueWrapper<bool> showBookmarksToolbar = false;
-	ValueWrapper<bool> showDrivesToolbar = true;
+	ValueWrapper<bool> showDrivesToolbar = false;
 	ValueWrapper<bool> showApplicationToolbar = false;
 	ValueWrapper<bool> lockToolbars = true;
 

@@ -11,6 +11,7 @@
 #include <unordered_map>
 
 class AppController;
+class AppServices;
 struct Config;
 class DarkModeManager;
 class OptionsPage;
@@ -23,8 +24,9 @@ class OptionsDialog : public BaseDialog
 {
 public:
 	static OptionsDialog *Create(const ResourceLoader *resourceLoader, HWND parent,
-		AppController *appController, Config *config, DarkModeManager *darkModeManager,
-		WindowThemeManager *windowThemeManager, TabList *tabList);
+		AppController *appController, AppServices *appServices, Config *config,
+		DarkModeManager *darkModeManager, WindowThemeManager *windowThemeManager,
+		TabList *tabList);
 
 private:
 	// The amount of horizontal spacing between the navigation controls on the left side of the
@@ -32,8 +34,8 @@ private:
 	static constexpr auto NAVIGATION_CONTENT_HORIZONTAL_SPACING = 4_px;
 
 	OptionsDialog(const ResourceLoader *resourceLoader, HWND parent, AppController *appController,
-		Config *config, DarkModeManager *darkModeManager, WindowThemeManager *windowThemeManager,
-		TabList *tabList);
+		AppServices *appServices, Config *config, DarkModeManager *darkModeManager,
+		WindowThemeManager *windowThemeManager, TabList *tabList);
 	~OptionsDialog() = default;
 
 	INT_PTR OnInitDialog() override;
@@ -66,6 +68,7 @@ private:
 	INT_PTR OnDestroy() override;
 
 	AppController *const m_appController;
+	AppServices *const m_appServices;
 	Config *const m_config;
 	DarkModeManager *const m_darkModeManager;
 	WindowThemeManager *const m_windowThemeManager;

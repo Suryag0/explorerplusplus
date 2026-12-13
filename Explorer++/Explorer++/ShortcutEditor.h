@@ -483,6 +483,12 @@ inline INT_PTR CALLBACK DialogProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lP
 		auto *state = reinterpret_cast<DialogState *>(lParam);
 		SetWindowLongPtrW(hwnd, DWLP_USER, reinterpret_cast<LONG_PTR>(state));
 
+		// Custom: apply the window theme so the shortcut editor matches the app's dark/light mode.
+		if (auto *themeManager = GlobalWindowThemeManager())
+		{
+			themeManager->ApplyThemeToWindowAndChildren(hwnd);
+		}
+
 		INITCOMMONCONTROLSEX controls = { sizeof(controls), ICC_HOTKEY_CLASS | ICC_LISTVIEW_CLASSES };
 		InitCommonControlsEx(&controls);
 

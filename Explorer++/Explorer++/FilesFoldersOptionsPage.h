@@ -7,13 +7,15 @@
 #include "OptionsPage.h"
 #include "../Helper/StringHelper.h"
 
+class AppServices;
 class TabList;
 
 class FilesFoldersOptionsPage : public OptionsPage
 {
 public:
 	FilesFoldersOptionsPage(HWND parent, const ResourceLoader *resourceLoader, TabList *tabList,
-		Config *config, SettingChangedCallback settingChangedCallback, HWND tooltipWindow);
+		Config *config, SettingChangedCallback settingChangedCallback, HWND tooltipWindow,
+		AppServices *appServices);
 
 	void SaveSettings() override;
 
@@ -37,4 +39,5 @@ private:
 	WORD m_zipKey = 0;
 
 	TabList *const m_tabList;
+	AppServices *const m_appServices;
 };

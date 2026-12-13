@@ -791,7 +791,8 @@ void BrowserCommandController::OnShowOptions()
 		[this]
 		{
 			return OptionsDialog::Create(m_appServices->GetResourceLoader(),
-				m_browser->GetView()->GetHWND(), m_appServices->GetAppController(), m_config,
+				m_browser->GetView()->GetHWND(), m_appServices->GetAppController(),
+				m_appServices, m_config,
 				m_appServices->GetDarkModeManager(), m_appServices->GetWindowThemeManager(),
 				m_appServices->GetTabList());
 		});

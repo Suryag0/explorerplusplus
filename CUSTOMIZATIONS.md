@@ -136,3 +136,37 @@ Har custom feature: kya kiya, kaunsi files badli/judi, aur kyun.
 - Naam ke liye bold aur type/keys ke liye small font (`CreateVariationFonts`, `m_fontBold`, `m_fontSmall`).
 - Preview par click se file khulti hai — ab hit area naya preview box hai (`m_previewRect`, `GetPreviewBox`), purana `m_xColumnFinal` gaya.
 - Dead code hataya: `PaintText`, `TransparentTextOut`, `DrawThumbnail`, `m_LeftIndent`, `m_LineSpacing`, `m_xColumnFinal`.
+
+### Round 16 - preview pane content + defaults + shortcuts
+- **Preview pane content** (`DisplayWindow.cpp`):
+  - Image detail lines (width, height, bit depth, resolution) hata diye — user ko nahi chahiye.
+  - Text file preview joda: `.txt`, `.md`, `.csv`, `.log`, `.ini` ka pehla ~2000 character dikhta hai preview pane me.
+  - Single file select pe size line ab dikhti hai (pehle nahi dikhti thi).
+  - Folder select pe "Folder size" pehle ki tarah background Everything se aata hai.
+  - Kuch na select ho (zero files) to directory counts dikhte hain: "Folders: X, Files: Y, Total: Z" (top-level count, fast FindFirstFileW).
+- **Defaults badle** (`Config.h`, `LayoutDefaults.h`):
+  - `showStatusBar` default `true` -> `false` (status bar chhupata hai).
+  - `showDrivesToolbar` default `true` -> `false` (drives toolbar chhupata hai).
+  - `showMainToolbar` default `true` -> `false` (ribbon/menu bar chhupata hai).
+  - `DEFAULT_DISPLAY_WINDOW_WIDTH` 300 -> 350 (preview pane zyada chauda, OneCommander jaisa).
+- **Shortcuts** (`DefaultAccelerators.cpp`, `AcceleratorMappings.h` pehle se):
+  - `Ctrl+Shift+C` = copy file paths (`IDM_FILE_COPYITEMPATH`).
+  - `F11` = command prompt (`IDM_FILE_OPENCOMMANDPROMPT`).
+  - `Shift+F11` = command prompt as admin (`IDM_FILE_OPENCOMMANDPROMPTADMINISTRATOR`).
+  - `Ctrl+P` = options dialog (`IDM_TOOLS_OPTIONS`).
+- **Shortcut editor move** (`ToolsMenu.cpp`, `FilesFoldersOptionsPage.*`, `OptionsDialog.*`, `BrowserCommandController.cpp`):
+  - Shortcut editor `Tools` menu se hata diya.
+  - `FilesFoldersOptionsPage` me "Keyboard shortcuts..." button joda — `ShortcutEditor::Show` kholta hai.
+  - `AppServices` parameter `FilesFoldersOptionsPage` aur `OptionsDialog` me joda taaki `AcceleratorManager` mil sake.
+  - ShortcutEditor window me theme apply hota hai (`GlobalWindowThemeManager()->ApplyThemeToWindowAndChildren`).
+- **Bookmark panel** (`BookmarkCards.h`, `FoldersPaneView.*`, `Explorer++.rc`):
+  - Left panel label "Folders" -> "Bookmarks" (`IDS_FOLDERS_WINDOW_TEXT`).
+  - Label ke saath "..." (manage bookmarks) button joda — click par `Ctrl+B` wala Manage Bookmarks dialog khulta hai.
+  - Bookmark folders ka apna icon dikhta hai (Recycle Bin, Dropbox etc.) — generic folder icon nahi (`SHGetFileInfoW` item ke path pe).
+  - Ctrl +/- se bookmark panel ka font bhi badalta hai (`mainFont` observer + `CreateFonts` + `Rebuild`).
+- **Appearance options** (`AppearanceOptionsPage.cpp`, `Explorer++.rc`, `resource.h`):
+  - "Show ribbon / menu bar" checkbox joda — `showMainToolbar` control karta hai. Default OFF.
+  - `IDC_OPTIONS_SHORTCUTS` (1996) aur `IDC_OPTIONS_SHOW_RIBBON` (1997) command IDs jode.
+- **History disabled** (`HistoryTracker.cpp`): `OnNavigationCommitted` me `AddHistoryItem` comment kiya — history ab save nahi hoti.
+- **Crash safety**: Font/image paths ko defensive banaya (null checks, valid handle checks) taaki Ctrl +/- se crash na ho.
+

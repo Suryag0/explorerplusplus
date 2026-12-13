@@ -18,6 +18,8 @@
 #include "Bookmarks/BookmarkTree.h"
 #include "NavigationHelper.h"
 #include "ShellBrowser/ShellBrowser.h"
+#include <shlobj.h>
+#include <wil/com.h>
 #include <boost/signals2.hpp>
 #include <commctrl.h>
 #include <shellapi.h>
@@ -194,6 +196,10 @@ private:
 		m_tree(appServices->GetBookmarkTree()),
 		m_themeManager(appServices->GetThemeManager())
 	{
+		// Custom: keep the bookmark panel fonts in sync with the main font (Ctrl +/-).
+		m_connections.push_back(appServices->GetConfig()->mainFont.addObserver(
+			[this] { CreateFonts(); Rebuild(); }));
+
 		// Any change to the bookmarks simply rebuilds the cards.
 		auto rebuild = [this](auto &&...) { Rebuild(); };
 		m_connections.push_back(m_tree->bookmarkItemAddedSignal.AddObserver(rebuild));
@@ -739,11 +745,9 @@ private:
 
 		int radius = Scale(10);
 
-		// System folder icon (the same for every bookmark).
-		SHFILEINFOW fileInfo = {};
-		HIMAGELIST imageList = reinterpret_cast<HIMAGELIST>(SHGetFileInfoW(L"folder",
-			FILE_ATTRIBUTE_DIRECTORY, &fileInfo, sizeof(fileInfo),
-			SHGFI_SYSICONINDEX | SHGFI_SMALLICON | SHGFI_USEFILEATTRIBUTES));
+		// System small image list for item icons.
+		wil::com_ptr_nothrow<IImageList> imageList;
+		SHGetImageList(SHIL_SMALL, IID_PPV_ARGS(&imageList));
 
 		for (size_t cardIndex = 0; cardIndex < m_cards.size(); cardIndex++)
 		{
@@ -792,8 +796,28 @@ private:
 
 				if (imageList && item.clickable)
 				{
-					ImageList_Draw(imageList, fileInfo.iIcon, hdc, textLeft,
-						item.rect.top + (ItemHeight() - iconSize) / 2, ILD_TRANSPARENT);
+					// Custom: use the item's own path icon instead of a generic folder icon,
+					// so Dropbox/Recycle Bin/etc. folders show their real icons.
+					int iconIndex = -1;
+
+					if (const auto *bookmarkItem =
+							m_tree->MaybeGetBookmarkItemById(item.guid))
+					{
+						SHFILEINFOW fileInfo = {};
+						if (SHGetFileInfoW(bookmarkItem->GetLocation().c_str(),
+								FILE_ATTRIBUTE_DIRECTORY, &fileInfo, sizeof(fileInfo),
+								SHGFI_SYSICONINDEX | SHGFI_SMALLICON)
+							!= 0)
+						{
+							iconIndex = fileInfo.iIcon;
+						}
+					}
+
+					if (iconIndex >= 0)
+					{
+						ImageList_Draw(imageList.get(), iconIndex, hdc, textLeft,
+							item.rect.top + (ItemHeight() - iconSize) / 2, ILD_TRANSPARENT);
+					}
 				}
 
 				RECT textRect = { textLeft + iconSize + Scale(6), item.rect.top, item.rect.right - Scale(6),
