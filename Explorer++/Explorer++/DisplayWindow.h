@@ -42,6 +42,9 @@ public:
 		// "Folder size" line (added at the end).
 		bool totalSizeLine = false;
 		std::vector<std::wstring> paths;
+		// Custom: identifies these folders, and is copied into the result so the UI thread can tell
+		// whether it is still showing the same folders when the size arrives.
+		std::wstring pathSignature;
 	};
 
 	struct FolderSizeResult
@@ -55,6 +58,10 @@ public:
 		// example a junction whose target isn't indexed).
 		bool failed = false;
 		int failureStatus = 0;
+		// Custom: identifies the folders this result belongs to. A result is only applied when the
+		// preview is still asking for the same folders, so a second update for the same selection can
+		// no longer throw the size away.
+		std::wstring pathSignature;
 		// Custom (diagnostics): why the size could not be produced, and the Win32 error of the walk.
 		// Written to folder_size_log.txt so a folder that shows "not indexed" can be explained
 		// instead of guessed at.
@@ -70,6 +77,9 @@ public:
 		HWND notifyWindow = nullptr;
 		std::deque<FolderSizeRequest> requests;
 		std::vector<FolderSizeResult> results;
+		// Custom: the folders the worker is counting right now. Asking for the same folders again
+		// while that is running would only restart the (slow) walk.
+		std::wstring inFlightSignature;
 	};
 
 private:
@@ -107,4 +117,7 @@ private:
 	HANDLE m_sizeThread = nullptr;
 	DWORD m_sizeThreadId = 0;
 	uint64_t m_sizeToken = 0;
+	// Custom: the folders the preview is currently showing the size for. A finished size is only
+	// applied when this still matches, so a repaint of the same selection can't discard it.
+	std::wstring m_sizeSignature;
 };

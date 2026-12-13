@@ -112,4 +112,11 @@ Har custom feature: kya kiya, kaunsi files badli/judi, aur kyun.
 ### Round 12 - folder size diagnostics + walk retry
 - Walk ab `\\?\` form fail hone par plain path se dobara koshish karta hai (kuch cloud/redirect filters extended path reject karte hain). Purana result throw nahi hota (`FolderWalkHelper.h` `GetFolderSize`, `Walk`, `WalkPattern`).
 - Walk fail hone par Win32 error number bhi return hota hai (`Result::lastError`).
-- "not indexed" ka kaaran ab likha jaata hai: `folder_size_log.txt` (exe ke saath, har run pe saaf). Har fallback ka status, walk ka error, aur drop hone ka kaaran (token/generation) log hota hai (`DisplayWindow.cpp` `WriteSizeLog`, `diagnostic` field).
+- "not indexed" ka kaaran ab likha jaata hai: `folder_size_log.txt` (exe ke saath, har run pe saaf). Har fallback ka status, walk ka error, aur drop hone ka kaaran log hota hai (`DisplayWindow.cpp` `WriteSizeLog`, `diagnostic` field).
+
+### Round 13 - folder size drop hone ka asli fix
+- Log se pata chala: size ban raha tha par **drop** ho raha tha. Ek hi folder ke liye update 3 baar aata tha (repaint), har baar token badhta tha, aur purane 2 results phenk diye jaate the. Aakhri baar bhi walk chal raha hota tha, isliye "not indexed" dikhta tha.
+- Ab result token/generation se nahi, **folders ke path signature** se match hota hai (`DisplayWindow.h` `FolderSizeRequest::pathSignature`, `m_sizeSignature`). Same selection ka repaint ab size nahi phenkta.
+- Same folders pehle se queue me ya gin rahe hon to naya request nahi bhejta (`FolderSizeState::inFlightSignature`) — dobara slow walk shuru nahi hota.
+- Ek preview me ek hi size line judti hai (apply ke baad signature clear).
+- `folder_size_log.txt` reh gaya hai (round 12) — bug report karne me kaam aayega.

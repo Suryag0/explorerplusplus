@@ -100,6 +100,7 @@ static DWORD WINAPI FolderSizeThreadProc(LPVOID parameter)
 
 			request = std::move(state->requests.front());
 			state->requests.pop_front();
+			state->inFlightSignature = request.pathSignature;
 		}
 
 		// The selected files are already counted; only the folders have to be added here.
@@ -187,7 +188,9 @@ static DWORD WINAPI FolderSizeThreadProc(LPVOID parameter)
 
 			state->results.push_back({ request.token, request.generation, request.expectedLineCount,
 				request.totalSizeLine, total, failed, static_cast<int>(failureStatus),
-				lastDiagnostic });
+				request.pathSignature, lastDiagnostic });
+
+			state->inFlightSignature.clear();
 
 			// Custom (diagnostics): only failures are logged, so the file stays small and only holds
 			// the folders that actually failed.
@@ -662,8 +665,36 @@ void DisplayWindow::MaybeRequestFolderSize(const std::vector<std::wstring> &path
 	request.totalSizeLine = totalSizeLine;
 	request.paths = paths;
 
+	// Custom: the signature is what the result is matched against later. Using the folders instead of
+	// the token means a repaint for the same selection can no longer throw away a size that has just
+	// been calculated (which is what made a big OneDrive folder stay on "not indexed": the third
+	// request invalidated the two finished ones).
+	for (const auto &path : paths)
+	{
+		request.pathSignature += path;
+		request.pathSignature += L'|';
+	}
+
+	m_sizeSignature = request.pathSignature;
+
 	{
 		std::lock_guard<std::mutex> lock(m_sizeState->mutex);
+
+		// Custom: the same folders are already queued or being counted - keep that one instead of
+		// starting the (slow) count again from zero.
+		bool alreadyPending = state->inFlightSignature == request.pathSignature;
+
+		if (!alreadyPending)
+		{
+			alreadyPending = !m_sizeState->requests.empty()
+				&& m_sizeState->requests.back().pathSignature == request.pathSignature;
+		}
+
+		if (alreadyPending)
+		{
+			return;
+		}
+
 		// Only the newest request matters: an outdated one would just waste an Everything query.
 		m_sizeState->requests.clear();
 		m_sizeState->requests.push_back(request);
@@ -685,15 +716,16 @@ void DisplayWindow::ApplyReadyFolderSizes()
 
 	for (const auto &result : results)
 	{
-		// A newer lookup (or a new selection) makes this one obsolete.
-		if (result.token != m_sizeToken || result.generation != m_view->GetBufferGeneration())
+		// Custom: a result is applied when the preview still shows the same folders. The token and the
+		// buffer generation are deliberately not used: a repaint for the same selection used to bump
+		// them and throw away a size that had just been counted (that was why a big OneDrive folder
+		// stayed on "not indexed" forever).
+		if (result.pathSignature != m_sizeSignature)
 		{
 			// Custom (diagnostics): a dropped result is the other way a size can go missing.
-			WriteSizeLog(L"DROPPED token=" + std::to_wstring(result.token) + L"/"
-				+ std::to_wstring(m_sizeToken) + L" generation="
-				+ std::to_wstring(result.generation) + L"/"
-				+ std::to_wstring(m_view->GetBufferGeneration()) + L" failed="
-				+ std::to_wstring(result.failed) + L" " + result.diagnostic);
+			WriteSizeLog(L"DROPPED signature=\"" + result.pathSignature + L"\" current=\""
+				+ m_sizeSignature + L"\" failed=" + std::to_wstring(result.failed) + L" "
+				+ result.diagnostic);
 			continue;
 		}
 
@@ -726,10 +758,14 @@ void DisplayWindow::ApplyReadyFolderSizes()
 				sizeText.c_str());
 			m_view->ReplaceTextIfBufferSize(result.expectedLineCount + 1,
 				result.expectedLineCount, szLine);
+			// Custom: one size per preview. Clearing this also stops a second (still running) result
+			// from adding the same line twice; the next repaint sets it again.
+			m_sizeSignature.clear();
 			continue;
 		}
 
 		m_view->AppendTextIfBufferSize(result.expectedLineCount, L"Folder size: " + sizeText);
+		m_sizeSignature.clear();
 	}
 }
 
