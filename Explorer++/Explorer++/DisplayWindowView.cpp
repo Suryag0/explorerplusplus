@@ -259,6 +259,7 @@ void DisplayWindowView::Draw(HDC hdc, RECT *rc, RECT *updateRect)
 
 	if (detailsTop > 0)
 	{
+		detailsTop = DrawSummary(hdcMem, rc, detailsTop);
 		detailsTop = DrawPreviewBlock(hdcMem, rc, detailsTop, rc->bottom);
 		DrawDetails(hdcMem, rc, detailsTop);
 	}
@@ -438,6 +439,68 @@ void DisplayWindowView::DrawEmptyState(HDC hdcMem, RECT *rc)
 	}
 }
 
+// Custom (preview pane): summary rows (marked with SUMMARY_MARKER) drawn fixed under the header,
+// above the preview block. Returns the y the preview should start at.
+int DisplayWindowView::DrawSummary(HDC hdcMem, RECT *rc, int top)
+{
+	const int padding = 16;
+	const int rowHeight = 20;
+	int y = top;
+	bool drewAny = false;
+
+	HGDIOBJ hOriginalFont = SelectObject(hdcMem, m_font.get());
+	SetBkMode(hdcMem, TRANSPARENT);
+
+	for (size_t i = 2; i < m_lines.size() && y + rowHeight <= rc->bottom; i++)
+	{
+		const std::wstring &line = m_lines.at(i);
+
+		if (line.empty() || line[0] != SUMMARY_MARKER)
+		{
+			continue;
+		}
+
+		std::wstring text = line.substr(1);
+		auto separator = text.find(L": ");
+
+		if (separator == std::wstring::npos)
+		{
+			SetTextColor(hdcMem, GetTextColour().ToCOLORREF());
+			RECT rcRow = { padding, y, rc->right - padding, y + rowHeight };
+			DrawText(hdcMem, text.c_str(), -1, &rcRow,
+				DT_LEFT | DT_VCENTER | DT_SINGLELINE | DT_NOPREFIX | DT_END_ELLIPSIS);
+		}
+		else
+		{
+			std::wstring key = text.substr(0, separator);
+			std::wstring value = text.substr(separator + 2);
+
+			// Align the value column the same way as the detail rows below.
+			SIZE keySize = {};
+			GetTextExtentPoint32(hdcMem, key.c_str(), static_cast<int>(key.size()), &keySize);
+			int keyWidth = std::min<int>(keySize.cx, (rc->right - padding * 2) / 2);
+
+			SetTextColor(hdcMem, GetDimColour().ToCOLORREF());
+			RECT rcKey = { padding, y, padding + keyWidth, y + rowHeight };
+			DrawText(hdcMem, key.c_str(), -1, &rcKey,
+				DT_LEFT | DT_VCENTER | DT_SINGLELINE | DT_NOPREFIX | DT_END_ELLIPSIS);
+
+			SetTextColor(hdcMem, GetTextColour().ToCOLORREF());
+			RECT rcValue = { padding + keyWidth + 10, y, rc->right - padding, y + rowHeight };
+			DrawText(hdcMem, value.c_str(), -1, &rcValue,
+				DT_LEFT | DT_VCENTER | DT_SINGLELINE | DT_NOPREFIX | DT_PATH_ELLIPSIS);
+		}
+
+		y += rowHeight;
+		drewAny = true;
+	}
+
+	SelectObject(hdcMem, hOriginalFont);
+
+	// A small gap between the summary rows and the preview block.
+	return drewAny ? y + 8 : y;
+}
+
 void DisplayWindowView::DrawDetails(HDC hdcMem, RECT *rc, int top)
 {
 	if (m_lines.size() <= 2)
@@ -462,9 +525,17 @@ void DisplayWindowView::DrawDetails(HDC hdcMem, RECT *rc, int top)
 	// Size the key column first, so every value starts at the same x.
 	for (size_t i = 2; i < m_lines.size(); i++)
 	{
-		auto separator = m_lines.at(i).find(L": ");
+		const std::wstring &keyLine = m_lines.at(i);
+
+		// Summary rows are drawn under the header (see DrawSummary), not here.
+		if (!keyLine.empty() && keyLine[0] == SUMMARY_MARKER)
+		{
+			continue;
+		}
+
+		auto separator = keyLine.find(L": ");
 		std::wstring key = separator == std::wstring::npos ? std::wstring()
-														  : m_lines.at(i).substr(0, separator);
+														  : keyLine.substr(0, separator);
 
 		if (key.empty())
 		{
@@ -486,6 +557,13 @@ void DisplayWindowView::DrawDetails(HDC hdcMem, RECT *rc, int top)
 	for (size_t i = 2; i < m_lines.size() && y + rowHeight <= rc->bottom; i++)
 	{
 		const std::wstring &line = m_lines.at(i);
+
+		// Summary rows are drawn under the header (see DrawSummary), not here.
+		if (!line.empty() && line[0] == SUMMARY_MARKER)
+		{
+			continue;
+		}
+
 		auto separator = line.find(L": ");
 
 		if (separator == std::wstring::npos)

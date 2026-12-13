@@ -169,4 +169,5 @@ Har custom feature: kya kiya, kaunsi files badli/judi, aur kyun.
   - `IDC_OPTIONS_SHORTCUTS` (1996) aur `IDC_OPTIONS_SHOW_RIBBON` (1997) command IDs jode.
 - **History disabled** (`HistoryTracker.cpp`): `OnNavigationCommitted` me `AddHistoryItem` comment kiya — history ab save nahi hoti.
 - **Crash safety**: Font/image paths ko defensive banaya (null checks, valid handle checks) taaki Ctrl +/- se crash na ho.
+- **Size upar fixed** (`DisplayWindowView.cpp` `DrawSummary`, `DisplayWindow.cpp`): summary lines (Total size, selection count, directory counts) ab `'\x01'` marker se header ke neeche, preview block se upar draw hoti hain — pehle single-select me size preview ke neeche (centre) aata tha. Folder select pe label ab "Total size:" hai ("Folder size:" nahi).
 

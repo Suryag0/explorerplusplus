@@ -398,7 +398,7 @@ void DisplayWindow::UpdateViewForZeroFiles(const ShellBrowser *shellBrowser)
 			StringCchPrintf(szCounts, std::size(szCounts),
 				L"Folders: %d, Files: %d, Total: %d", numFolders, numFiles,
 				numFolders + numFiles);
-			m_view->BufferText(szCounts);
+			m_view->BufferText(std::wstring(L"\x01") + szCounts);
 		}
 	}
 }
@@ -458,7 +458,7 @@ void DisplayWindow::UpdateViewForOneFile(const ShellBrowserImpl *shellBrowser)
 				TCHAR szSize[64] = L"";
 				StringCchPrintf(szSize, std::size(szSize), _T("%s: %s"), sizeText.c_str(),
 					FormatSizeString(fileSize.QuadPart).c_str());
-				m_view->BufferText(szSize);
+				m_view->BufferText(std::wstring(L"\x01") + szSize);
 			}
 
 			// Custom: text file preview for .txt, .md, .csv (and similar plain-text files).
@@ -606,7 +606,7 @@ void DisplayWindow::UpdateViewForMultipleFiles(const ShellBrowserImpl *shellBrow
 	StringCchPrintf(szNumSelected, std::size(szNumSelected), _T("%d %s"), nSelected,
 		multipleItemsText.c_str());
 
-	m_view->BufferText(szNumSelected);
+	m_view->BufferText(std::wstring(L"\x01") + szNumSelected);
 
 	if (!shellBrowser->InVirtualFolder())
 	{
@@ -635,7 +635,7 @@ void DisplayWindow::UpdateViewForMultipleFiles(const ShellBrowserImpl *shellBrow
 		}
 	}
 
-	m_view->BufferText(szTotalSize);
+	m_view->BufferText(std::wstring(L"\x01") + szTotalSize);
 }
 
 // Custom: asks the worker thread for the size of these folders. The result is only used if the
@@ -751,14 +751,15 @@ void DisplayWindow::ApplyReadyFolderSizes()
 			StringCchPrintf(szLine, std::size(szLine), _T("%s: %s"), totalLabel.c_str(),
 				sizeText.c_str());
 			m_view->ReplaceTextIfBufferSize(result.expectedLineCount + 1,
-				result.expectedLineCount, szLine);
+				result.expectedLineCount, std::wstring(L"\x01") + szLine);
 			// Custom: one size per preview. Clearing this also stops a second (still running) result
 			// from adding the same line twice; the next repaint sets it again.
 			m_sizeSignature.clear();
 			continue;
 		}
 
-		m_view->AppendTextIfBufferSize(result.expectedLineCount, L"Folder size: " + sizeText);
+		m_view->AppendTextIfBufferSize(result.expectedLineCount,
+			std::wstring(L"\x01") + L"Total size: " + sizeText);
 		m_sizeSignature.clear();
 	}
 }

@@ -105,6 +105,11 @@ private:
 	void Draw(HDC hdc, RECT *rc, RECT *updateRect);
 	void DrawBackground(HDC hdcMem, RECT *rc);
 	int DrawHeader(HDC hdcMem, RECT *rc);
+	// Custom (preview pane): lines starting with SUMMARY_MARKER (total size, selection count,
+	// directory counts) are drawn right under the header, so size always sits in the same place -
+	// above the preview - instead of moving with the preview/details layout.
+	int DrawSummary(HDC hdcMem, RECT *rc, int top);
+	static constexpr wchar_t SUMMARY_MARKER = L'\x01';
 	int DrawPreviewBlock(HDC hdcMem, RECT *rc, int top, int bottom);
 	void DrawDetails(HDC hdcMem, RECT *rc, int top);
 	void DrawEmptyState(HDC hdcMem, RECT *rc);
