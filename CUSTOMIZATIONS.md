@@ -171,9 +171,12 @@ Har custom feature: kya kiya, kaunsi files badli/judi, aur kyun.
 - **Crash safety**: Font/image paths ko defensive banaya (null checks, valid handle checks) taaki Ctrl +/- se crash na ho.
 - **Size upar fixed** (`DisplayWindowView.cpp` `DrawSummary`, `DisplayWindow.cpp`): summary lines (Total size, selection count, directory counts) ab `'\x01'` marker se header ke neeche, preview block se upar draw hoti hain — pehle single-select me size preview ke neeche (centre) aata tha. Folder select pe label ab "Total size:" hai ("Folder size:" nahi).
 
-### Round 16d/e - launch crash fix (reverted)
-- `BrowserViewImpl.h/.cpp`: Menu bar visibility customization (Round 16c ka code) **revert kar diya** — ye launch crash ka kaaran bana tha. Ab menu bar customization nahi hai; original upstream behaviour waisa hi hai.
+### Round 16d/e - launch crash fix
+- `BrowserViewImpl.h/.cpp`: `ApplyMenuBarVisibility` called from `Show()` after window is visible (not in constructor), using `DrawMenuBar` instead of `RedrawWindow(RDW_FRAME)`. Constructor only captures `m_mainMenuHandle` and registers observer on `showMenuBar`. Fixes the launch crash (CHECK/DebugBreak on hidden window).
+- `AppearanceOptionsPage.cpp`: `showMenuBar` checkbox wired up — checked/unchecked in `InitializeControls()`, saved in `SaveSettings()`, click calls `m_settingChangedCallback()`.
+- `Explorer++.rc`: Fixed spelling `"Show &amp;ribbon / menu bar"` → `"Show ribbon / menu bar"`.
 
-### Round 17 - bookmark section cross button replace
-- `FoldersPaneToolbar.cpp`: `CloseButton` (cross/X button jo folders pane hide karne ke liye `showFolders = false` karta tha) hata diya. Uski jagah `ManageBookmarksButton` joda — `Icon::Bookmarks` icon, tooltip "Manage Bookmarks" (`IDS_TOOLBAR_MANAGEBOOKMARKS`), click par `IDM_BOOKMARKS_MANAGE_BOOKMARKS` post hota hai jisse `ManageBookmarksDialog` khulta hai (`FoldersPaneView` ka pehle se maujood "..." button bhi wahi kaam karta hai).
+### Round 17 - bookmark section cross button replace + cleanup
+- `FoldersPaneToolbar.cpp`: `CloseButton` (cross/X button jo folders pane hide karne ke liye `showFolders = false` karta tha) hata diya. Uski jagah `ManageBookmarksButton` joda — `Icon::Bookmarks` icon, tooltip "Manage Bookmarks", click par `IDM_BOOKMARKS_MANAGE_BOOKMARKS` post hota hai jisse `ManageBookmarksDialog` khulta hai.
+- `FoldersPaneView.h/.cpp`: Purana "..." (manage bookmarks) button hata diya (`m_manageButton`, `OnManageBookmarksClicked`, WM_COMMAND id 1001). Ab sirf toolbar ka naya button raha.
 

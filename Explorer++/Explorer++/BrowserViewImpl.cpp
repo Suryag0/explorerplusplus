@@ -76,6 +76,12 @@ BrowserViewImpl::BrowserViewImpl(BrowserWindow *browser, const RECT &bounds,
 
 	m_mainMenuView = std::make_unique<WindowMenuView>(GetHWND(), m_browser);
 
+	// Custom: menu bar visibility (hidden by default). Capture the menu handle after it's attached,
+	// then show/hide it based on the config. Apply only after the window is visible (in Show()).
+	m_mainMenuHandle = ::GetMenu(GetHWND());
+	m_connections.push_back(m_config->showMenuBar.addObserver(
+		std::bind_front(&BrowserViewImpl::ApplyMenuBarVisibility, this)));
+
 	CreateMainRebarAndChildren();
 
 	m_foldersPaneView = std::make_unique<FoldersPaneView>(this, m_browser,
@@ -430,6 +436,26 @@ void BrowserViewImpl::Show(WindowShowState showState)
 {
 	ShowWindow(GetHWND(), ShowStateToNativeShowState(showState));
 	UpdateWindow(GetHWND());
+
+	// Custom: apply menu bar visibility once after the window is first shown, so SetMenu/RedrawWindow
+	// don't run on a not-yet-visible window (that caused a launch crash).
+	static bool applied = false;
+	if (!applied)
+	{
+		applied = true;
+		ApplyMenuBarVisibility(m_config->showMenuBar.get());
+	}
+}
+
+void BrowserViewImpl::ApplyMenuBarVisibility(bool show)
+{
+	if (!m_mainMenuHandle)
+	{
+		return;
+	}
+
+	::SetMenu(GetHWND(), show ? m_mainMenuHandle : nullptr);
+	::DrawMenuBar(GetHWND());
 }
 
 bool BrowserViewImpl::IsActive() const

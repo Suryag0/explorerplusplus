@@ -35,14 +35,6 @@ FoldersPaneView::FoldersPaneView(ViewBase *parent, MenuHelpTextHost *menuHelpTex
 	m_fontSetter = std::make_unique<MainFontSetter>(GetHWND(), config);
 
 	m_toolbarView.AddSizeRequirementsChangedObserver([this] { OnCaptionMetricsChanged(); });
-
-	// Custom: "Manage bookmarks" button next to the caption label.
-	m_manageButton = CreateWindowW(L"BUTTON", L"...",
-		WS_CHILD | WS_VISIBLE | BS_PUSHBUTTON | BS_CENTER | BS_VCENTER,
-		0, 0, 24, 20, GetHWND(),
-		reinterpret_cast<HMENU>(1001), GetModuleHandle(nullptr), nullptr);
-	SendMessageW(m_manageButton, WM_SETFONT,
-		reinterpret_cast<WPARAM>(GetStockObject(DEFAULT_GUI_FONT)), TRUE);
 }
 
 HWND FoldersPaneView::CreateFoldersPane(ViewBase *parent)
@@ -133,10 +125,6 @@ LRESULT FoldersPaneView::WndProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lPar
 		break;
 
 	case WM_COMMAND:
-		if (LOWORD(wParam) == 1001 && HIWORD(wParam) == BN_CLICKED)
-		{
-			OnManageBookmarksClicked();
-		}
 		break;
 	}
 
@@ -151,13 +139,6 @@ void FoldersPaneView::OnSetFont(HFONT font, bool redraw)
 	{
 		RedrawWindow(GetHWND(), nullptr, nullptr, RDW_UPDATENOW);
 	}
-}
-
-void FoldersPaneView::OnManageBookmarksClicked()
-{
-	// Custom: post the manage-bookmarks command to the browser window (Ctrl+B shortcut).
-	::PostMessageW(GetParent(GetHWND()), WM_COMMAND,
-		IDM_BOOKMARKS_MANAGE_BOOKMARKS, 0);
 }
 
 void FoldersPaneView::SetFont(HFONT font)
@@ -244,17 +225,6 @@ void FoldersPaneView::UpdateLayout(int width, int height)
 	deferInfo = DeferWindowPos(deferInfo, m_toolbarView.GetHWND(), nullptr,
 		width - *toolbarWidth - captionHorizontalPadding,
 		(captionSectionHeight - toolbarHeight) / 2, *toolbarWidth, toolbarHeight, SWP_NOZORDER);
-
-	// Position the manage-bookmarks button to the right of the caption label.
-	if (m_manageButton)
-	{
-		int buttonMargin = DpiCompatibility::GetInstance().ScaleValue(GetHWND(), 6);
-		int buttonX = captionHorizontalPadding * 2 +
-			static_cast<int>(m_foldersText.size()) * 8 + buttonMargin;
-		int buttonY = (captionSectionHeight - 20) / 2;
-		deferInfo = DeferWindowPos(deferInfo, m_manageButton, nullptr,
-			buttonX, buttonY, 24, 20, SWP_NOZORDER);
-	}
 
 	if (m_treeView)
 	{

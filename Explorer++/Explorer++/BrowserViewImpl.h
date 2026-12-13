@@ -100,7 +100,10 @@ private:
 	HWND m_lastFocusedWindow = nullptr;
 	std::vector<boost::signals2::scoped_connection> m_connections;
 
-	std::unique_ptr<ThemeWindowTracker> m_themeWindowTracker;
+	// Custom: menu bar (File/Edit/...) show/hide. The handle is captured after the menu is first
+	// attached, so it can be detached and re-attached without destroying the menu.
+	HMENU m_mainMenuHandle = nullptr;
+	void ApplyMenuBarVisibility(bool show);
 
 	std::unique_ptr<MenuView> m_mainMenuView;
 

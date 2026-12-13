@@ -59,6 +59,9 @@ void AppearanceOptionsPage::InitializeControls()
 		EnableWindow(GetDlgItem(GetDialog(), IDC_OPTIONS_THEME), false);
 	}
 
+	CheckDlgButton(GetDialog(), IDC_OPTIONS_SHOW_RIBBON,
+		m_config->showMenuBar.get() ? BST_CHECKED : BST_UNCHECKED);
+
 	std::vector<ComboBoxItem> iconSetItems;
 
 	for (auto iconSet : magic_enum::enum_values<IconSet>())
