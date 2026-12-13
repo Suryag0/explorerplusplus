@@ -240,14 +240,6 @@ LRESULT BrowserViewImpl::WndProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lPar
 		}
 		break;
 
-	case WM_SHOWWINDOW:
-		if (wParam && !m_menuBarVisibilityApplied)
-		{
-			m_menuBarVisibilityApplied = true;
-			ApplyMenuBarVisibility(m_config->showMenuBar.get());
-		}
-		break;
-
 	case WM_APPCOMMAND:
 		if (auto command = MaybeGetCommandForAppCommand(GET_APPCOMMAND_LPARAM(lParam)))
 		{
@@ -457,6 +449,14 @@ void BrowserViewImpl::Show(WindowShowState showState)
 {
 	ShowWindow(GetHWND(), ShowStateToNativeShowState(showState));
 	UpdateWindow(GetHWND());
+
+	// Custom: menu bar visibility (hidden by default). Apply once after the window is first shown,
+	// so SetMenu/RedrawWindow don't run on a not-yet-visible window (that caused a launch crash).
+	if (!m_menuBarVisibilityApplied)
+	{
+		m_menuBarVisibilityApplied = true;
+		ApplyMenuBarVisibility(m_config->showMenuBar.get());
+	}
 }
 
 bool BrowserViewImpl::IsActive() const
