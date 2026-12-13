@@ -682,7 +682,7 @@ void DisplayWindow::MaybeRequestFolderSize(const std::vector<std::wstring> &path
 
 		// Custom: the same folders are already queued or being counted - keep that one instead of
 		// starting the (slow) count again from zero.
-		bool alreadyPending = state->inFlightSignature == request.pathSignature;
+		bool alreadyPending = m_sizeState->inFlightSignature == request.pathSignature;
 
 		if (!alreadyPending)
 		{
