@@ -119,8 +119,12 @@ private:
 	// Custom (preview pane): bold + small variations of the configured preview font.
 	void CreateVariationFonts();
 
-	// Custom (preview pane): the dim colour used for the type line, the keys and the separators.
-	static inline const Gdiplus::Color m_separatorColour{ 150, 150, 150 };
+	// Custom (preview pane): dim colour used for the type line, the keys and the separators. Follows
+	// the theme, so the pane doesn't look like a white box inside a dark window.
+	Gdiplus::Color GetDimColour() const;
+	Gdiplus::Color GetBackgroundColour() const;
+	Gdiplus::Color GetTextColour() const;
+	bool IsDarkTheme() const;
 
 	DisplayWindowViewDelegate *m_delegate = nullptr;
 	const Config *const m_config;

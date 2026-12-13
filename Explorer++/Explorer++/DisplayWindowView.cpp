@@ -300,7 +300,7 @@ int DisplayWindowView::DrawHeader(HDC hdcMem, RECT *rc)
 		padding, padding, iconSize, iconSize, CLR_NONE, CLR_NONE, ILD_TRANSPARENT);
 
 	SetBkMode(hdcMem, TRANSPARENT);
-	SetTextColor(hdcMem, m_config->displayWindowTextColor.get());
+	SetTextColor(hdcMem, GetTextColour().ToCOLORREF());
 
 	HGDIOBJ hOriginalFont = SelectObject(hdcMem, m_fontBold.get());
 
@@ -320,7 +320,7 @@ int DisplayWindowView::DrawHeader(HDC hdcMem, RECT *rc)
 
 	// A hairline under the header separates it from the preview without needing a full border.
 	Gdiplus::Graphics graphics(hdcMem);
-	Gdiplus::Pen separator(m_separatorColour);
+	Gdiplus::Pen separator(GetDimColour());
 	graphics.DrawLine(&separator, (float) padding, (float) headerBottom, (float) (rc->right - padding),
 		(float) headerBottom);
 
@@ -414,7 +414,7 @@ void DisplayWindowView::DrawEmptyState(HDC hdcMem, RECT *rc)
 	{
 		// Nothing selected: a dim line in the middle of the pane.
 		SetBkMode(hdcMem, TRANSPARENT);
-		SetTextColor(hdcMem, m_separatorColour.ToCOLORREF());
+		SetTextColor(hdcMem, GetDimColour().ToCOLORREF());
 
 		HGDIOBJ hOriginalFont = SelectObject(hdcMem, m_font.get());
 		RECT rcText = { 16, rc->bottom / 2 - 10, rc->right - 16, rc->bottom / 2 + 10 };
@@ -491,7 +491,7 @@ void DisplayWindowView::DrawDetails(HDC hdcMem, RECT *rc, int top)
 		if (separator == std::wstring::npos)
 		{
 			// A plain line (for example a selection total): one full-width row.
-			SetTextColor(hdcMem, m_config->displayWindowTextColor.get());
+			SetTextColor(hdcMem, GetTextColour().ToCOLORREF());
 			RECT rcRow = { rowsLeft, y, rc->right - padding, y + rowHeight };
 			DrawText(hdcMem, line.c_str(), -1, &rcRow,
 				DT_LEFT | DT_VCENTER | DT_SINGLELINE | DT_NOPREFIX | DT_END_ELLIPSIS);
@@ -503,12 +503,12 @@ void DisplayWindowView::DrawDetails(HDC hdcMem, RECT *rc, int top)
 		std::wstring value = line.substr(separator + 2);
 
 		// Key in the dim colour, value in the normal one - that is what makes the rows scannable.
-		SetTextColor(hdcMem, m_separatorColour.ToCOLORREF());
+		SetTextColor(hdcMem, GetDimColour().ToCOLORREF());
 		RECT rcKey = { rowsLeft, y, rowsLeft + keyWidth, y + rowHeight };
 		DrawText(hdcMem, key.c_str(), -1, &rcKey,
 			DT_LEFT | DT_VCENTER | DT_SINGLELINE | DT_NOPREFIX | DT_END_ELLIPSIS);
 
-		SetTextColor(hdcMem, m_config->displayWindowTextColor.get());
+		SetTextColor(hdcMem, GetTextColour().ToCOLORREF());
 		RECT rcValue = { rowsLeft + keyWidth + 10, y, rc->right - padding, y + rowHeight };
 		DrawText(hdcMem, value.c_str(), -1, &rcValue,
 			DT_LEFT | DT_VCENTER | DT_SINGLELINE | DT_NOPREFIX | DT_PATH_ELLIPSIS);
@@ -524,17 +524,58 @@ RECT DisplayWindowView::GetPreviewBox() const
 	return m_previewRect;
 }
 
+bool DisplayWindowView::IsDarkTheme() const
+{
+	// System means "follow Windows", which is dark in this setup; the theme manager is only consulted
+	// through config here, so both cases fall back to dark when the config asks for it.
+	return m_config->theme == Theme::Dark || m_config->theme == Theme::System;
+}
+
+Gdiplus::Color DisplayWindowView::GetBackgroundColour() const
+{
+	if (IsDarkTheme())
+	{
+		// Matches DarkModeColorProvider::BACKGROUND_COLOR so the pane reads as part of the window.
+		return Gdiplus::Color(28, 28, 28);
+	}
+
+	Gdiplus::Color colour;
+	colour.SetFromCOLORREF(m_config->displayWindowCentreColor.get());
+	return colour;
+}
+
+Gdiplus::Color DisplayWindowView::GetTextColour() const
+{
+	if (IsDarkTheme())
+	{
+		return Gdiplus::Color(255, 255, 255);
+	}
+
+	Gdiplus::Color colour;
+	colour.SetFromCOLORREF(m_config->displayWindowTextColor.get());
+	return colour;
+}
+
+Gdiplus::Color DisplayWindowView::GetDimColour() const
+{
+	if (IsDarkTheme())
+	{
+		// DarkModeColorProvider::BACKGROUND_TEXT_COLOR: readable, but clearly secondary.
+		return Gdiplus::Color(176, 176, 176);
+	}
+
+	return Gdiplus::Color(120, 120, 120);
+}
+
 void DisplayWindowView::DrawBackground(HDC hdcMem, RECT *rc)
 {
 	Gdiplus::Graphics graphics(hdcMem);
 
 	Gdiplus::Rect displayRect(0, 0, rc->right - rc->left, rc->bottom - rc->top);
 
-	// Custom (preview pane): a flat surface in the configured colour. The old path-gradient made the
+	// Custom (preview pane): a flat surface that follows the theme. The old path-gradient made the
 	// pane look like a separate blue window instead of part of the app.
-	Gdiplus::Color background;
-	background.SetFromCOLORREF(m_config->displayWindowCentreColor.get());
-	Gdiplus::SolidBrush backgroundBrush(background);
+	Gdiplus::SolidBrush backgroundBrush(GetBackgroundColour());
 	graphics.FillRectangle(&backgroundBrush, displayRect);
 
 	/* This draws a separator line across the top edge of the window,
