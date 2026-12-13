@@ -55,6 +55,10 @@ public:
 		// example a junction whose target isn't indexed).
 		bool failed = false;
 		int failureStatus = 0;
+		// Custom (diagnostics): why the size could not be produced, and the Win32 error of the walk.
+		// Written to folder_size_log.txt so a folder that shows "not indexed" can be explained
+		// instead of guessed at.
+		std::wstring diagnostic;
 	};
 
 	struct FolderSizeState

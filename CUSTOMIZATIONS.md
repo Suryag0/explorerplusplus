@@ -108,3 +108,8 @@ Har custom feature: kya kiya, kaunsi files badli/judi, aur kyun.
 - Paste karte hi auto-navigate hataya (`AddressBarView.cpp` `WM_PASTE` + `WM_APP+61`). Wo pasted path ko turant Enter ki tarah khol deta tha, focus list par chala jaata tha aur text purana ho jaata tha. Ab paste sirf text bharta hai, Enter se khulta hai.
 - Text box se focus hatne par text sirf tab revert hota hai jab user ne waqai badla ho (`AddressBar.cpp` LostFocusCallback + `AddressBarView::IsTextModified` / `ResetModifiedState`). Pehle har blur par revert hota tha, jisse pasted path mit jaata tha.
 - `TextEqualsClipboard` helper hata diya (ab use nahi hota).
+
+### Round 12 - folder size diagnostics + walk retry
+- Walk ab `\\?\` form fail hone par plain path se dobara koshish karta hai (kuch cloud/redirect filters extended path reject karte hain). Purana result throw nahi hota (`FolderWalkHelper.h` `GetFolderSize`, `Walk`, `WalkPattern`).
+- Walk fail hone par Win32 error number bhi return hota hai (`Result::lastError`).
+- "not indexed" ka kaaran ab likha jaata hai: `folder_size_log.txt` (exe ke saath, har run pe saaf). Har fallback ka status, walk ka error, aur drop hone ka kaaran (token/generation) log hota hai (`DisplayWindow.cpp` `WriteSizeLog`, `diagnostic` field).

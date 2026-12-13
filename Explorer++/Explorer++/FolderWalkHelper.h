@@ -26,6 +26,8 @@ public:
 	{
 		bool ok = false;
 		std::uint64_t size = 0;
+		// The Win32 error of the failed attempt (0 when the walk worked). Only used for the log.
+		std::uint32_t lastError = 0;
 	};
 
 	// Adds up the size of every file below `folderPath` (recursively). `ok` is false only when the
@@ -46,7 +48,16 @@ public:
 			root.pop_back();
 		}
 
-		result.ok = Walk(root, result.size, 0);
+		result.ok = Walk(root, result.size, 0, result.lastError);
+
+		if (!result.ok)
+		{
+			// Custom: some folder redirections / cloud filters reject the "\\?\" form. Retrying with
+			// the plain path costs nothing and fixes those folders.
+			result.size = 0;
+			result.ok = Walk(root, result.size, 0, result.lastError, /*useExtendedPath=*/false);
+		}
+
 		return result;
 	}
 
@@ -73,28 +84,58 @@ private:
 		return L"\\\\?\\" + path;
 	}
 
-	static bool Walk(const std::wstring &folderPath, std::uint64_t &total, int depth)
+	// `lastError` is only filled in for the folder that was asked for (depth 0), so the caller can
+	// report why a folder couldn't be read.
+	static bool Walk(const std::wstring &folderPath, std::uint64_t &total, int depth,
+		std::uint32_t &lastError, bool useExtendedPath = true)
 	{
 		if (depth > MAX_DEPTH)
 		{
 			return true;
 		}
 
-		std::wstring pattern = ToExtendedPath(folderPath);
+		if (useExtendedPath)
+		{
+			std::wstring pattern = ToExtendedPath(folderPath);
 
-		while (!pattern.empty() && (pattern.back() == L'\\' || pattern.back() == L'/'))
+			while (!pattern.empty() && (pattern.back() == L'\\' || pattern.back() == L'/'))
+			{
+				pattern.pop_back();
+			}
+
+			pattern += L"\\*";
+
+			return WalkPattern(folderPath, pattern, total, depth, lastError, useExtendedPath);
+		}
+
+		// Plain path: FindFirstFileW needs a trailing "*", not a trailing separator.
+		std::wstring pattern = folderPath;
+
+		if (!pattern.empty() && pattern.back() == L'\\' && pattern.size() > 3)
 		{
 			pattern.pop_back();
 		}
 
 		pattern += L"\\*";
 
+		return WalkPattern(folderPath, pattern, total, depth, lastError, useExtendedPath);
+	}
+
+	static bool WalkPattern(const std::wstring &folderPath, const std::wstring &pattern,
+		std::uint64_t &total, int depth, std::uint32_t &lastError, bool useExtendedPath)
+	{
 		WIN32_FIND_DATAW findData;
 		HANDLE findHandle = FindFirstFileW(pattern.c_str(), &findData);
 
 		if (findHandle == INVALID_HANDLE_VALUE)
 		{
-			// The folder that was asked for has to be readable, everything below it is best effort.
+			// Custom: the folder that was asked for has to be readable; a subfolder that can't be
+			// opened is skipped so the rest of the count isn't thrown away.
+			if (depth == 0)
+			{
+				lastError = GetLastError();
+			}
+
 			return depth != 0;
 		}
 
@@ -119,7 +160,7 @@ private:
 				// Reparse points (junctions, OneDrive cloud folders) are followed: their contents are
 				// part of this folder as far as the size is concerned. MAX_DEPTH keeps a loop from
 				// running forever.
-				Walk(child, total, depth + 1);
+				Walk(child, total, depth + 1, lastError, useExtendedPath);
 				continue;
 			}
 

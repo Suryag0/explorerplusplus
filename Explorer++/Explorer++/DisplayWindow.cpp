@@ -29,6 +29,52 @@
 #include "../Helper/Helper.h"
 #include "../Helper/StringHelper.h"
 
+// Custom (diagnostics): appends one line to folder_size_log.txt next to the exe (portable, like the
+// rest of the settings). The file is truncated at startup so it only ever holds the current run.
+static void WriteSizeLog(const std::wstring &line)
+{
+	wchar_t modulePath[MAX_PATH];
+	DWORD length = GetModuleFileNameW(nullptr, modulePath, std::size(modulePath));
+
+	if (length == 0 || length >= std::size(modulePath))
+	{
+		return;
+	}
+
+	std::wstring logPath(modulePath, length);
+	auto lastSeparator = logPath.find_last_of(L'\\');
+
+	if (lastSeparator == std::wstring::npos)
+	{
+		return;
+	}
+
+	logPath.resize(lastSeparator + 1);
+	logPath += L"folder_size_log.txt";
+
+	HANDLE file = CreateFileW(logPath.c_str(), FILE_APPEND_DATA,
+		FILE_SHARE_READ | FILE_SHARE_WRITE, nullptr, OPEN_ALWAYS, FILE_ATTRIBUTE_NORMAL, nullptr);
+
+	if (file == INVALID_HANDLE_VALUE)
+	{
+		return;
+	}
+
+	SYSTEMTIME now = {};
+	GetLocalTime(&now);
+
+	wchar_t stamp[32];
+	StringCchPrintf(stamp, std::size(stamp), L"[%02u:%02u:%02u] ", now.wHour, now.wMinute,
+		now.wSecond);
+
+	std::wstring text = std::wstring(stamp) + line + L"\r\n";
+
+	DWORD written = 0;
+	WriteFile(file, text.c_str(), static_cast<DWORD>(text.size() * sizeof(wchar_t)), &written,
+		nullptr);
+	CloseHandle(file);
+}
+
 // Custom: one worker thread per display window. It never touches the window itself: the results are
 // picked up by the UI thread when the view posts WM_FOLDER_SIZES_READY.
 static DWORD WINAPI FolderSizeThreadProc(LPVOID parameter)
@@ -60,6 +106,7 @@ static DWORD WINAPI FolderSizeThreadProc(LPVOID parameter)
 		uint64_t total = request.baseSize;
 		bool failed = false;
 		auto failureStatus = EverythingClient::Status::NotFound;
+		std::wstring lastDiagnostic;
 
 		for (const auto &path : request.paths)
 		{
@@ -68,6 +115,7 @@ static DWORD WINAPI FolderSizeThreadProc(LPVOID parameter)
 			// 2. the manually mapped path from folderlinks.txt (a junction pointed at a real path),
 			// 3. walking the folder (slow, but always correct and it follows junctions).
 			auto result = EverythingClient::GetFolderSize(path);
+			std::wstring diagnostic = L"everything=" + EverythingClient::StatusText(result.status);
 
 			if (result.status == EverythingClient::Status::Ok)
 			{
@@ -77,10 +125,12 @@ static DWORD WINAPI FolderSizeThreadProc(LPVOID parameter)
 
 			// Mapped path (folderlinks.txt): a junction can be pointed at a folder Everything knows.
 			auto mappedPath = FolderLinkMap::Get().MapPath(path);
+			diagnostic += L" mapped=\"" + mappedPath + L"\"";
 
 			if (!mappedPath.empty())
 			{
 				auto mappedResult = EverythingClient::GetFolderSize(mappedPath);
+				diagnostic += L" mappedStatus=" + EverythingClient::StatusText(mappedResult.status);
 
 				if (mappedResult.status == EverythingClient::Status::Ok)
 				{
@@ -92,10 +142,12 @@ static DWORD WINAPI FolderSizeThreadProc(LPVOID parameter)
 			// Auto-detected junction target (mklink /j). Everything keeps the contents under the
 			// real folder, so the target is asked directly.
 			auto linkTarget = StorageLinkHelper::GetLinkTarget(path);
+			diagnostic += L" linkTarget=\"" + linkTarget + L"\"";
 
 			if (!linkTarget.empty())
 			{
 				auto linkResult = EverythingClient::GetFolderSize(linkTarget);
+				diagnostic += L" linkStatus=" + EverythingClient::StatusText(linkResult.status);
 
 				if (linkResult.status == EverythingClient::Status::Ok)
 				{
@@ -106,8 +158,11 @@ static DWORD WINAPI FolderSizeThreadProc(LPVOID parameter)
 
 			// Last resort: count the files here. Only happens for folders Everything doesn't know, so
 			// it's rare, and it runs on this thread (never on the UI thread).
-			auto walkResult = FolderWalkHelper::GetFolderSize(
-				mappedPath.empty() ? path : mappedPath);
+			auto walkPath = mappedPath.empty() ? path : mappedPath;
+			auto walkResult = FolderWalkHelper::GetFolderSize(walkPath);
+			diagnostic += L" walk=" + std::to_wstring(walkResult.ok)
+				+ L" walkPath=\"" + walkPath + L"\" walkErr=" + std::to_wstring(walkResult.lastError)
+				+ L" walkSize=" + std::to_wstring(walkResult.size) + L"\n";
 
 			if (walkResult.ok)
 			{
@@ -118,6 +173,7 @@ static DWORD WINAPI FolderSizeThreadProc(LPVOID parameter)
 			// Nothing worked (no Everything and an unreadable folder): show why.
 			failed = true;
 			failureStatus = result.status;
+			lastDiagnostic = L"path=\"" + path + L"\" " + diagnostic;
 			break;
 		}
 
@@ -130,7 +186,15 @@ static DWORD WINAPI FolderSizeThreadProc(LPVOID parameter)
 			}
 
 			state->results.push_back({ request.token, request.generation, request.expectedLineCount,
-				request.totalSizeLine, total, failed, static_cast<int>(failureStatus) });
+				request.totalSizeLine, total, failed, static_cast<int>(failureStatus),
+				lastDiagnostic });
+
+			// Custom (diagnostics): only failures are logged, so the file stays small and only holds
+			// the folders that actually failed.
+			if (failed && !lastDiagnostic.empty())
+			{
+				WriteSizeLog(L"FAILED " + lastDiagnostic);
+			}
 
 			// Wake the UI thread; the result is picked up there (never touched from this thread).
 			if (state->notifyWindow)
@@ -151,6 +215,26 @@ DisplayWindow::DisplayWindow(DisplayWindowView *view, BrowserWindow *browser,
 	m_resourceLoader(appServices->GetResourceLoader())
 {
 	m_view->SetDelegate(this);
+
+	// Custom (diagnostics): start every run with an empty log, so a stale failure can't be confused
+	// with a fresh one.
+	{
+		wchar_t modulePath[MAX_PATH];
+		DWORD length = GetModuleFileNameW(nullptr, modulePath, std::size(modulePath));
+
+		if (length != 0 && length < std::size(modulePath))
+		{
+			std::wstring logPath(modulePath, length);
+			auto lastSeparator = logPath.find_last_of(L'\\');
+
+			if (lastSeparator != std::wstring::npos)
+			{
+				logPath.resize(lastSeparator + 1);
+				logPath += L"folder_size_log.txt";
+				DeleteFileW(logPath.c_str());
+			}
+		}
+	}
 
 	// Custom: one worker thread for the folder-size lookups (see FolderSizeThreadProc). It's stopped
 	// in the destructor; it never touches the window, so it stays safe until then.
@@ -604,6 +688,12 @@ void DisplayWindow::ApplyReadyFolderSizes()
 		// A newer lookup (or a new selection) makes this one obsolete.
 		if (result.token != m_sizeToken || result.generation != m_view->GetBufferGeneration())
 		{
+			// Custom (diagnostics): a dropped result is the other way a size can go missing.
+			WriteSizeLog(L"DROPPED token=" + std::to_wstring(result.token) + L"/"
+				+ std::to_wstring(m_sizeToken) + L" generation="
+				+ std::to_wstring(result.generation) + L"/"
+				+ std::to_wstring(m_view->GetBufferGeneration()) + L" failed="
+				+ std::to_wstring(result.failed) + L" " + result.diagnostic);
 			continue;
 		}
 
