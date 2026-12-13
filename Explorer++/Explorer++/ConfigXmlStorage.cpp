@@ -213,6 +213,7 @@ void LoadFromNode(IXMLDOMNode *settingsNode, Config &config)
 	GetBoolSetting(settingsNode, L"ShowTabBarAtBottom", config.showTabBarAtBottom);
 	GetBoolSetting(settingsNode, L"ShowTaskbarThumbnails", config.showTaskbarThumbnails);
 	GetBoolSetting(settingsNode, L"ShowToolbar", config.showMainToolbar);
+	GetBoolSetting(settingsNode, L"ShowMenuBar", config.showMenuBar);
 	GetBoolSetting(settingsNode, L"ShowUserNameTitleBar", config.showUserNameInTitleBar);
 	GetEnumSetting(settingsNode, L"SizeDisplayFormat",
 		config.globalFolderSettings.sizeDisplayFormat);
@@ -440,6 +441,8 @@ void SaveToNode(IXMLDOMDocument *xmlDocument, IXMLDOMElement *settingsNode, cons
 		L"ShowTaskbarThumbnails", XMLSettings::EncodeBoolValue(config.showTaskbarThumbnails.get()));
 	XMLSettings::WriteStandardSetting(xmlDocument, settingsNode, SETTING_NODE_NAME, L"ShowToolbar",
 		XMLSettings::EncodeBoolValue(config.showMainToolbar.get()));
+	XMLSettings::WriteStandardSetting(xmlDocument, settingsNode, SETTING_NODE_NAME, L"ShowMenuBar",
+		XMLSettings::EncodeBoolValue(config.showMenuBar.get()));
 	XMLSettings::WriteStandardSetting(xmlDocument, settingsNode, SETTING_NODE_NAME,
 		L"ShowUserNameTitleBar", XMLSettings::EncodeBoolValue(config.showUserNameInTitleBar.get()));
 	XMLSettings::WriteStandardSetting(xmlDocument, settingsNode, SETTING_NODE_NAME,

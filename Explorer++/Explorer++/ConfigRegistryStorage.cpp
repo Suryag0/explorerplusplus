@@ -28,6 +28,8 @@ void LoadFromKey(HKEY settingsKey, Config &config)
 		config.showAddressBar);
 	RegistrySettings::Read32BitValueFromRegistry(settingsKey, L"ShowToolbar",
 		config.showMainToolbar);
+	RegistrySettings::Read32BitValueFromRegistry(settingsKey, L"ShowMenuBar",
+		config.showMenuBar);
 	RegistrySettings::Read32BitValueFromRegistry(settingsKey, L"ShowBookmarksToolbar",
 		config.showBookmarksToolbar);
 	RegistrySettings::Read32BitValueFromRegistry(settingsKey, L"ShowDrivesToolbar",
@@ -239,6 +241,7 @@ void SaveToKey(HKEY settingsKey, const Config &config)
 	RegistrySettings::SaveDword(settingsKey, L"ShowFolders", config.showFolders.get());
 	RegistrySettings::SaveDword(settingsKey, L"ShowAddressBar", config.showAddressBar.get());
 	RegistrySettings::SaveDword(settingsKey, L"ShowToolbar", config.showMainToolbar.get());
+	RegistrySettings::SaveDword(settingsKey, L"ShowMenuBar", config.showMenuBar.get());
 	RegistrySettings::SaveDword(settingsKey, L"ShowBookmarksToolbar",
 		config.showBookmarksToolbar.get());
 	RegistrySettings::SaveDword(settingsKey, L"ShowDrivesToolbar", config.showDrivesToolbar.get());

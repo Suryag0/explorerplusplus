@@ -165,7 +165,7 @@ Har custom feature: kya kiya, kaunsi files badli/judi, aur kyun.
   - Bookmark folders ka apna icon dikhta hai (Recycle Bin, Dropbox etc.) — generic folder icon nahi (`SHGetFileInfoW` item ke path pe).
   - Ctrl +/- se bookmark panel ka font bhi badalta hai (`mainFont` observer + `CreateFonts` + `Rebuild`).
 - **Appearance options** (`AppearanceOptionsPage.cpp`, `Explorer++.rc`, `resource.h`):
-  - "Show ribbon / menu bar" checkbox joda — `showMainToolbar` control karta hai. Default OFF.
+  - "Show ribbon / menu bar" checkbox joda — `showMenuBar` (naya config, default OFF) control karta hai; `BrowserViewImpl::ApplyMenuBarVisibility` `SetMenu` se File/Edit menu bar attach/detach karta hai (handle pehle capture hota hai, menu destroy nahi hota). Settings XML + registry dono me save hota hai (`ShowMenuBar`).
   - `IDC_OPTIONS_SHORTCUTS` (1996) aur `IDC_OPTIONS_SHOW_RIBBON` (1997) command IDs jode.
 - **History disabled** (`HistoryTracker.cpp`): `OnNavigationCommitted` me `AddHistoryItem` comment kiya — history ab save nahi hoti.
 - **Crash safety**: Font/image paths ko defensive banaya (null checks, valid handle checks) taaki Ctrl +/- se crash na ho.

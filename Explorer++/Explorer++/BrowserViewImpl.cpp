@@ -76,6 +76,13 @@ BrowserViewImpl::BrowserViewImpl(BrowserWindow *browser, const RECT &bounds,
 
 	m_mainMenuView = std::make_unique<WindowMenuView>(GetHWND(), m_browser);
 
+	// Custom: menu bar visibility (hidden by default, toggle in Appearance options). Capture the
+	// menu handle while it is attached, then detach/re-attach it as the setting changes.
+	m_mainMenuHandle = ::GetMenu(GetHWND());
+	ApplyMenuBarVisibility(m_config->showMenuBar.get());
+	m_connections.push_back(m_config->showMenuBar.addObserver(
+		std::bind_front(&BrowserViewImpl::ApplyMenuBarVisibility, this)));
+
 	CreateMainRebarAndChildren();
 
 	m_foldersPaneView = std::make_unique<FoldersPaneView>(this, m_browser,
@@ -90,6 +97,19 @@ BrowserViewImpl::BrowserViewImpl(BrowserWindow *browser, const RECT &bounds,
 }
 
 BrowserViewImpl::~BrowserViewImpl() = default;
+
+// Custom: show or hide the File/Edit/... menu bar. Detaching with SetMenu(nullptr) keeps the menu
+// alive (the F11 fullscreen pattern), so it can be re-attached later.
+void BrowserViewImpl::ApplyMenuBarVisibility(bool show)
+{
+	if (!m_mainMenuHandle)
+	{
+		return;
+	}
+
+	::SetMenu(GetHWND(), show ? m_mainMenuHandle : nullptr);
+	RedrawWindow(GetHWND(), nullptr, nullptr, RDW_FRAME | RDW_INVALIDATE);
+}
 
 HWND BrowserViewImpl::CreateBrowserWindow(const RECT &bounds)
 {

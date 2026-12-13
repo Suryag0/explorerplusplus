@@ -93,6 +93,8 @@ struct Config
 	ValueWrapper<bool> showFolders = true;
 	ValueWrapper<bool> showAddressBar = true;
 	ValueWrapper<bool> showMainToolbar = false;
+	// Custom: the File/Edit/... menu bar. Hidden by default (toggle in Appearance options).
+	ValueWrapper<bool> showMenuBar = false;
 	ValueWrapper<bool> showBookmarksToolbar = false;
 	ValueWrapper<bool> showDrivesToolbar = false;
 	ValueWrapper<bool> showApplicationToolbar = false;

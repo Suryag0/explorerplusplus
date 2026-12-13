@@ -83,7 +83,7 @@ void AppearanceOptionsPage::InitializeControls()
 		m_config->showFolderColumns.get() ? BST_CHECKED : BST_UNCHECKED);
 
 	CheckDlgButton(GetDialog(), IDC_OPTIONS_SHOW_RIBBON,
-		m_config->showMainToolbar.get() ? BST_CHECKED : BST_UNCHECKED);
+		m_config->showMenuBar.get() ? BST_CHECKED : BST_UNCHECKED);
 }
 
 std::wstring AppearanceOptionsPage::GetIconSetText(IconSet iconSet)
@@ -168,6 +168,6 @@ void AppearanceOptionsPage::SaveSettings()
 	m_config->showFolderColumns =
 		(IsDlgButtonChecked(GetDialog(), IDC_OPTIONS_FOLDER_COLUMNS) == BST_CHECKED);
 
-	m_config->showMainToolbar =
+	m_config->showMenuBar =
 		(IsDlgButtonChecked(GetDialog(), IDC_OPTIONS_SHOW_RIBBON) == BST_CHECKED);
 }
