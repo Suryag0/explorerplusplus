@@ -11,6 +11,7 @@
 HistoryTracker::HistoryTracker(HistoryModel *historyModel, NavigationEvents *navigationEvents) :
 	m_historyModel(historyModel)
 {
+	(void)m_historyModel; // History disabled - model kept for interface compatibility.
 	m_connections.push_back(navigationEvents->AddCommittedObserver(
 		std::bind_front(&HistoryTracker::OnNavigationCommitted, this),
 		NavigationEventScope::Global()));

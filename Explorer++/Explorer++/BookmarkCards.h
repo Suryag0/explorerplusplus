@@ -12,6 +12,7 @@
 #include "AppServices.h"
 #include "BrowserWindow.h"
 #include "ColorProvider.h"
+#include "Config.h"
 #include "ThemeManager.h"
 #include "Bookmarks/BookmarkHelper.h"
 #include "Bookmarks/BookmarkItem.h"
@@ -815,7 +816,7 @@ private:
 
 					if (iconIndex >= 0)
 					{
-						ImageList_Draw(imageList.get(), iconIndex, hdc, textLeft,
+						imageList->Draw(iconIndex, hdc, textLeft,
 							item.rect.top + (ItemHeight() - iconSize) / 2, ILD_TRANSPARENT);
 					}
 				}
