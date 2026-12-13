@@ -20,5 +20,6 @@ HistoryTracker::HistoryTracker(HistoryModel *historyModel, NavigationEvents *nav
 void HistoryTracker::OnNavigationCommitted(const NavigationRequest *request)
 {
 	// Custom: history disabled by default - do not record navigation history.
+	(void)request;
 	// m_historyModel->AddHistoryItem(request->GetNavigateParams().pidl);
 }

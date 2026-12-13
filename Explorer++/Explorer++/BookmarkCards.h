@@ -746,10 +746,6 @@ private:
 
 		int radius = Scale(10);
 
-		// System small image list for item icons.
-		wil::com_ptr_nothrow<IImageList> imageList;
-		SHGetImageList(SHIL_SMALL, IID_PPV_ARGS(&imageList));
-
 		for (size_t cardIndex = 0; cardIndex < m_cards.size(); cardIndex++)
 		{
 			const Card &card = m_cards[cardIndex];
@@ -795,29 +791,23 @@ private:
 				int iconSize = Scale(16);
 				int textLeft = item.rect.left + Scale(8) + item.indent * Scale(14);
 
-				if (imageList && item.clickable)
+				if (item.clickable)
 				{
 					// Custom: use the item's own path icon instead of a generic folder icon,
 					// so Dropbox/Recycle Bin/etc. folders show their real icons.
-					int iconIndex = -1;
-
 					if (const auto *bookmarkItem =
 							m_tree->MaybeGetBookmarkItemById(item.guid))
 					{
 						SHFILEINFOW fileInfo = {};
 						if (SHGetFileInfoW(bookmarkItem->GetLocation().c_str(),
 								FILE_ATTRIBUTE_DIRECTORY, &fileInfo, sizeof(fileInfo),
-								SHGFI_SYSICONINDEX | SHGFI_SMALLICON)
-							!= 0)
+								SHGFI_ICON | SHGFI_SMALLICON) != 0)
 						{
-							iconIndex = fileInfo.iIcon;
+							DrawIconEx(hdc, textLeft,
+								item.rect.top + (ItemHeight() - iconSize) / 2,
+								fileInfo.hIcon, iconSize, iconSize, 0, nullptr, DI_NORMAL);
+							DestroyIcon(fileInfo.hIcon);
 						}
-					}
-
-					if (iconIndex >= 0)
-					{
-						imageList->Draw(iconIndex, hdc, textLeft,
-							item.rect.top + (ItemHeight() - iconSize) / 2, ILD_TRANSPARENT);
 					}
 				}
 
