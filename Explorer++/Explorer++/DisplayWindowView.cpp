@@ -332,10 +332,9 @@ int DisplayWindowView::DrawPreviewBlock(HDC hdcMem, RECT *rc, int top, int botto
 {
 	const int padding = 16;
 
-	// The preview gets a fixed share of the pane: a small window still leaves room for the details,
-	// which is what people actually read.
-	int detailsReserve = std::max(160, (bottom - top) * 3 / 5);
-	int previewHeight = std::max(0, std::min(bottom - top - detailsReserve, (bottom - top) / 2));
+	// The preview gets a share of the pane, but the details below it matter more: the block is capped
+	// so a tall pane doesn't leave a large empty gap.
+	int previewHeight = std::max(0, std::min((bottom - top) * 2 / 5, 220));
 
 	m_previewRect.left = padding;
 	m_previewRect.right = rc->right - padding;
@@ -397,10 +396,11 @@ int DisplayWindowView::DrawPreviewBlock(HDC hdcMem, RECT *rc, int top, int botto
 		int folderIconIndex = m_folderIconIndex ? *m_folderIconIndex : m_defaultFolderIconIndex;
 		int x = m_previewRect.left
 			+ ((m_previewRect.right - m_previewRect.left) - placeholderSize) / 2;
+		int y = m_previewRect.top
+			+ ((m_previewRect.bottom - m_previewRect.top) - placeholderSize) / 2;
 
 		ImageList_DrawEx(reinterpret_cast<HIMAGELIST>(m_systemImageList.get()), folderIconIndex,
-			hdcMem, x, m_previewRect.top + 4, placeholderSize, placeholderSize, CLR_NONE, CLR_NONE,
-			ILD_TRANSPARENT);
+			hdcMem, x, y, placeholderSize, placeholderSize, CLR_NONE, CLR_NONE, ILD_TRANSPARENT);
 	}
 
 	return m_previewRect.bottom + 10;
