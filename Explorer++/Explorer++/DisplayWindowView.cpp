@@ -291,7 +291,7 @@ int DisplayWindowView::DrawHeader(HDC hdcMem, RECT *rc)
 	std::wstring type = m_lines.size() > 1 ? m_lines.at(1) : std::wstring();
 
 	int textLeft = padding + iconSize + 12;
-	int textWidth = std::max(10, rc->right - textLeft - padding);
+	int textWidth = std::max(10, static_cast<int>(rc->right) - textLeft - padding);
 
 	int folderIconIndex = m_folderIconIndex ? *m_folderIconIndex : m_defaultFolderIconIndex;
 	// The image list is the extra-large one (256 px); drawing it at the icon size keeps the header
@@ -389,7 +389,8 @@ int DisplayWindowView::DrawPreviewBlock(HDC hdcMem, RECT *rc, int top, int botto
 	// No thumbnail (a folder, or a file Windows can't preview): one centred icon keeps the pane
 	// looking deliberate instead of half empty. It is drawn at a fixed size, because the image list
 	// holds 256 px icons.
-	int placeholderSize = std::min(72, (m_previewRect.bottom - m_previewRect.top) - 8);
+	int placeholderSize = std::min(72,
+		static_cast<int>(m_previewRect.bottom - m_previewRect.top) - 8);
 
 	if (placeholderSize > 0)
 	{
@@ -426,7 +427,7 @@ void DisplayWindowView::DrawEmptyState(HDC hdcMem, RECT *rc)
 	if (!m_bShowThumbnail)
 	{
 		// Custom: the image list holds 256 px icons, so the size is given explicitly here too.
-		int iconSize = std::min(64, rc->right - 32);
+		int iconSize = std::min(64, static_cast<int>(rc->right) - 32);
 
 		if (iconSize > 0)
 		{
