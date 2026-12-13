@@ -26,22 +26,10 @@
 #include "../Helper/WindowHelper.h"
 #include "../Helper/WindowSubclass.h"
 
-/* Defines how close the text can get to the bottom
-of the display window before it is moved into the
-next column. */
-#define TEXT_VERTICAL_THRESHOLD 10
-
-/* Defines the horizontal spacing between text columns. */
-#define TEXT_COLUMN_SPACING 50
-
+/* Custom (preview pane): the pane is drawn as a header, a preview block and aligned detail rows.
+   The old fixed indent / two-column flow is gone, so those constants are no longer used. */
 #define MAIN_ICON_LEFT 20
 #define MAIN_ICON_TOP 20
-
-/* Defines the position of thumbnails
-for image files. The y-coordinate of
-the image origin, but the x-coordinate
-can float. */
-#define THUMB_IMAGE_TOP 10
 
 /* Determines how much spacing there is
 at the top and bottom of the thumbnail. */
@@ -52,9 +40,6 @@ DisplayWindowView::DisplayWindowView(HWND parent, const Config *config) :
 	m_config(config),
 	m_font(CreateFontIndirect(&m_config->displayWindowFont.get()))
 {
-	m_LineSpacing = 20;
-	m_LeftIndent = 80;
-
 	m_bSizing = FALSE;
 	m_hbmThumbnail = nullptr;
 	m_bShowThumbnail = FALSE;
@@ -65,6 +50,9 @@ DisplayWindowView::DisplayWindowView(HWND parent, const Config *config) :
 
 	AddSubclass(std::make_unique<WindowSubclass>(GetHWND(),
 		std::bind_front(&DisplayWindowView::WndProc, this)));
+
+	// Custom (preview pane): bold for the name in the header, small for the type line.
+	CreateVariationFonts();
 
 	m_connections.push_back(m_config->displayWindowCentreColor.addObserver(
 		std::bind(&DisplayWindowView::InvalidateWindow, this)));
@@ -239,7 +227,22 @@ void DisplayWindowView::InvalidateWindow()
 void DisplayWindowView::OnFontConfigChanged()
 {
 	m_font.reset(CreateFontIndirect(&m_config->displayWindowFont.get()));
+	CreateVariationFonts();
 	InvalidateWindow();
+}
+
+void DisplayWindowView::CreateVariationFonts()
+{
+	LOGFONT logFont = m_config->displayWindowFont.get();
+
+	// Bold: the name in the header should stand out from the details below it.
+	logFont.lfWeight = FW_SEMIBOLD;
+	m_fontBold.reset(CreateFontIndirect(&logFont));
+
+	// Small: the type line and the keys read as secondary information.
+	logFont = m_config->displayWindowFont.get();
+	logFont.lfHeight = logFont.lfHeight + (logFont.lfHeight / 6);
+	m_fontSmall.reset(CreateFontIndirect(&logFont));
 }
 
 void DisplayWindowView::Draw(HDC hdc, RECT *rc, RECT *updateRect)
@@ -250,16 +253,19 @@ void DisplayWindowView::Draw(HDC hdc, RECT *rc, RECT *updateRect)
 
 	DrawBackground(hdcMem, rc);
 
-	PaintText(hdcMem, m_LeftIndent);
+	// Custom (preview pane): header, then the preview, then the details. Nothing is drawn in a second
+	// column, so a narrow pane never cuts text in half.
+	int detailsTop = DrawHeader(hdcMem, rc);
 
-	int folderIconIndex = m_folderIconIndex ? *m_folderIconIndex : m_defaultFolderIconIndex;
-	auto res = ImageList_Draw(reinterpret_cast<HIMAGELIST>(m_systemImageList.get()),
-		folderIconIndex, hdcMem, MAIN_ICON_LEFT, MAIN_ICON_TOP, ILD_TRANSPARENT);
-	DCHECK(res);
-
-	if (m_bShowThumbnail)
+	if (detailsTop > 0)
 	{
-		DrawThumbnail(hdcMem);
+		detailsTop = DrawPreviewBlock(hdcMem, rc, detailsTop, rc->bottom);
+		DrawDetails(hdcMem, rc, detailsTop);
+	}
+	else
+	{
+		// Nothing is selected (or the folder is empty): say so instead of an empty gradient.
+		DrawEmptyState(hdcMem, rc);
 	}
 
 	BitBlt(hdc, updateRect->left, updateRect->top, rc->right, rc->bottom, hdcMem, updateRect->left,
@@ -268,6 +274,253 @@ void DisplayWindowView::Draw(HDC hdc, RECT *rc, RECT *updateRect)
 	SelectObject(hdcMem, hOriginalObject);
 	DeleteObject(hBitmap);
 	DeleteDC(hdcMem);
+}
+
+int DisplayWindowView::DrawHeader(HDC hdcMem, RECT *rc)
+{
+	if (m_lines.empty())
+	{
+		return 0;
+	}
+
+	const int padding = 16;
+	const int iconSize = 40;
+
+	// The first line is the name (file name, or the folder name), the second one is its type.
+	const std::wstring &name = m_lines.at(0);
+	std::wstring type = m_lines.size() > 1 ? m_lines.at(1) : std::wstring();
+
+	int textLeft = padding + iconSize + 12;
+	int textWidth = std::max(10, rc->right - textLeft - padding);
+
+	int folderIconIndex = m_folderIconIndex ? *m_folderIconIndex : m_defaultFolderIconIndex;
+	// The image list is the extra-large one (256 px); drawing it at the icon size keeps the header
+	// compact instead of pushing everything down.
+	ImageList_DrawEx(reinterpret_cast<HIMAGELIST>(m_systemImageList.get()), folderIconIndex, hdcMem,
+		padding, padding, iconSize, iconSize, CLR_NONE, CLR_NONE, ILD_TRANSPARENT);
+
+	SetBkMode(hdcMem, TRANSPARENT);
+	SetTextColor(hdcMem, m_config->displayWindowTextColor.get());
+
+	HGDIOBJ hOriginalFont = SelectObject(hdcMem, m_fontBold.get());
+
+	RECT rcName = { textLeft, padding - 2, textLeft + textWidth, padding + 24 };
+	DrawText(hdcMem, name.c_str(), -1, &rcName,
+		DT_LEFT | DT_TOP | DT_NOPREFIX | DT_SINGLELINE | DT_END_ELLIPSIS);
+
+	SelectObject(hdcMem, m_fontSmall.get());
+
+	RECT rcType = { textLeft, padding + 22, textLeft + textWidth, padding + 44 };
+	DrawText(hdcMem, type.c_str(), -1, &rcType,
+		DT_LEFT | DT_TOP | DT_NOPREFIX | DT_SINGLELINE | DT_END_ELLIPSIS);
+
+	SelectObject(hdcMem, hOriginalFont);
+
+	int headerBottom = padding + iconSize + 14;
+
+	// A hairline under the header separates it from the preview without needing a full border.
+	Gdiplus::Graphics graphics(hdcMem);
+	Gdiplus::Pen separator(m_separatorColour);
+	graphics.DrawLine(&separator, (float) padding, (float) headerBottom, (float) (rc->right - padding),
+		(float) headerBottom);
+
+	return headerBottom + 12;
+}
+
+// Draws the preview box between `top` and `bottom` and returns where the details should start.
+int DisplayWindowView::DrawPreviewBlock(HDC hdcMem, RECT *rc, int top, int bottom)
+{
+	const int padding = 16;
+
+	// The preview gets the space left over, but never more than half of the pane: details matter more
+	// than a huge picture on a small window.
+	int detailsReserve = std::min(220, (bottom - top) / 2);
+	int previewHeight = std::max(0, bottom - top - detailsReserve);
+
+	m_previewRect.left = padding;
+	m_previewRect.right = rc->right - padding;
+	m_previewRect.top = top;
+	m_previewRect.bottom = top + previewHeight;
+
+	if (m_bShowThumbnail)
+	{
+		if (!m_bThumbnailExtracted)
+		{
+			ExtractThumbnailImage();
+			return m_previewRect.bottom + 10;
+		}
+
+		if (!m_bThumbnailExtractionFailed && m_hbmThumbnail)
+		{
+			if (m_iImageWidth > 0 && m_iImageHeight > 0)
+			{
+				BITMAP bm = {};
+
+				if (GetObject(m_hbmThumbnail, sizeof(bm), &bm) == sizeof(bm) && bm.bmWidth > 0
+					&& bm.bmHeight > 0)
+				{
+					// Keep the aspect ratio and fit inside the box (never stretch).
+					double scale = std::min(
+						static_cast<double>(m_previewRect.right - m_previewRect.left) / bm.bmWidth,
+						static_cast<double>(previewHeight) / bm.bmHeight);
+					int drawWidth = std::max(1, static_cast<int>(bm.bmWidth * scale));
+					int drawHeight = std::max(1, static_cast<int>(bm.bmHeight * scale));
+
+					int x = m_previewRect.left
+						+ ((m_previewRect.right - m_previewRect.left) - drawWidth) / 2;
+
+					HDC hdcSrc = CreateCompatibleDC(hdcMem);
+					HGDIOBJ hOldBitmap = SelectObject(hdcSrc, m_hbmThumbnail);
+
+					SetStretchBltMode(hdcMem, HALFTONE);
+					SetBrushOrgEx(hdcMem, 0, 0, nullptr);
+					StretchBlt(hdcMem, x, m_previewRect.top, drawWidth, drawHeight, hdcSrc, 0, 0,
+						bm.bmWidth, bm.bmHeight, SRCCOPY);
+
+					SelectObject(hdcSrc, hOldBitmap);
+					DeleteDC(hdcSrc);
+				}
+			}
+
+			return m_previewRect.bottom + 10;
+		}
+	}
+
+	// No thumbnail (a folder, or a file Windows can't preview): one centred icon keeps the pane
+	// looking deliberate instead of half empty. It is drawn at a fixed size, because the image list
+	// holds 256 px icons.
+	int placeholderSize = std::min(72, (m_previewRect.bottom - m_previewRect.top) - 8);
+
+	if (placeholderSize > 0)
+	{
+		int folderIconIndex = m_folderIconIndex ? *m_folderIconIndex : m_defaultFolderIconIndex;
+		int x = m_previewRect.left
+			+ ((m_previewRect.right - m_previewRect.left) - placeholderSize) / 2;
+
+		ImageList_DrawEx(reinterpret_cast<HIMAGELIST>(m_systemImageList.get()), folderIconIndex,
+			hdcMem, x, m_previewRect.top + 4, placeholderSize, placeholderSize, CLR_NONE, CLR_NONE,
+			ILD_TRANSPARENT);
+	}
+
+	return m_previewRect.bottom + 10;
+}
+
+void DisplayWindowView::DrawEmptyState(HDC hdcMem, RECT *rc)
+{
+	int folderIconIndex = m_folderIconIndex ? *m_folderIconIndex : m_defaultFolderIconIndex;
+
+	if (m_lines.empty())
+	{
+		// Nothing selected: a dim line in the middle of the pane.
+		SetBkMode(hdcMem, TRANSPARENT);
+		SetTextColor(hdcMem, m_separatorColour.ToCOLORREF());
+
+		HGDIOBJ hOriginalFont = SelectObject(hdcMem, m_font.get());
+		RECT rcText = { 16, rc->bottom / 2 - 10, rc->right - 16, rc->bottom / 2 + 10 };
+		DrawText(hdcMem, L"Select a file or folder to see it here", -1, &rcText,
+			DT_CENTER | DT_VCENTER | DT_SINGLELINE | DT_NOPREFIX | DT_END_ELLIPSIS);
+		SelectObject(hdcMem, hOriginalFont);
+		return;
+	}
+
+	if (!m_bShowThumbnail)
+	{
+		// Custom: the image list holds 256 px icons, so the size is given explicitly here too.
+		int iconSize = std::min(64, rc->right - 32);
+
+		if (iconSize > 0)
+		{
+			ImageList_DrawEx(reinterpret_cast<HIMAGELIST>(m_systemImageList.get()), folderIconIndex,
+				hdcMem, m_previewRect.left, m_previewRect.top + 4, iconSize, iconSize, CLR_NONE,
+				CLR_NONE, ILD_TRANSPARENT);
+		}
+	}
+}
+
+void DisplayWindowView::DrawDetails(HDC hdcMem, RECT *rc, int top)
+{
+	if (m_lines.size() <= 2)
+	{
+		return;
+	}
+
+	// The first two lines are shown in the header; the rest are the details. "Key: value" lines are
+	// split so the keys line up in a column.
+	const int padding = 16;
+	const int rowHeight = 20;
+
+	// Custom: the rows always start at the left edge, below the preview block. (They used to start
+	// next to the icon, which pushed them 256 px right because the image list holds extra-large
+	// icons.)
+	int rowsLeft = padding;
+	int keyWidth = 0;
+
+	HGDIOBJ hOriginalFont = SelectObject(hdcMem, m_font.get());
+	SetBkMode(hdcMem, TRANSPARENT);
+
+	// Size the key column first, so every value starts at the same x.
+	for (size_t i = 2; i < m_lines.size(); i++)
+	{
+		auto separator = m_lines.at(i).find(L": ");
+		std::wstring key = separator == std::wstring::npos ? std::wstring()
+														  : m_lines.at(i).substr(0, separator);
+
+		if (key.empty())
+		{
+			continue;
+		}
+
+		SIZE size = {};
+
+		if (GetTextExtentPoint32(hdcMem, key.c_str(), static_cast<int>(key.size()), &size))
+		{
+			keyWidth = std::max<int>(keyWidth, size.cx);
+		}
+	}
+
+	keyWidth = std::min<int>(keyWidth, (rc->right - rowsLeft - padding) / 2);
+
+	int y = top;
+
+	for (size_t i = 2; i < m_lines.size() && y + rowHeight <= rc->bottom; i++)
+	{
+		const std::wstring &line = m_lines.at(i);
+		auto separator = line.find(L": ");
+
+		if (separator == std::wstring::npos)
+		{
+			// A plain line (for example a selection total): one full-width row.
+			SetTextColor(hdcMem, m_config->displayWindowTextColor.get());
+			RECT rcRow = { rowsLeft, y, rc->right - padding, y + rowHeight };
+			DrawText(hdcMem, line.c_str(), -1, &rcRow,
+				DT_LEFT | DT_VCENTER | DT_SINGLELINE | DT_NOPREFIX | DT_END_ELLIPSIS);
+			y += rowHeight;
+			continue;
+		}
+
+		std::wstring key = line.substr(0, separator);
+		std::wstring value = line.substr(separator + 2);
+
+		// Key in the dim colour, value in the normal one - that is what makes the rows scannable.
+		SetTextColor(hdcMem, m_separatorColour.ToCOLORREF());
+		RECT rcKey = { rowsLeft, y, rowsLeft + keyWidth, y + rowHeight };
+		DrawText(hdcMem, key.c_str(), -1, &rcKey,
+			DT_LEFT | DT_VCENTER | DT_SINGLELINE | DT_NOPREFIX | DT_END_ELLIPSIS);
+
+		SetTextColor(hdcMem, m_config->displayWindowTextColor.get());
+		RECT rcValue = { rowsLeft + keyWidth + 10, y, rc->right - padding, y + rowHeight };
+		DrawText(hdcMem, value.c_str(), -1, &rcValue,
+			DT_LEFT | DT_VCENTER | DT_SINGLELINE | DT_NOPREFIX | DT_PATH_ELLIPSIS);
+
+		y += rowHeight;
+	}
+
+	SelectObject(hdcMem, hOriginalFont);
+}
+
+RECT DisplayWindowView::GetPreviewBox() const
+{
+	return m_previewRect;
 }
 
 void DisplayWindowView::DrawBackground(HDC hdcMem, RECT *rc)
@@ -302,31 +555,6 @@ void DisplayWindowView::DrawBackground(HDC hdcMem, RECT *rc)
 	else
 	{
 		graphics.DrawLine(&newPen, 0, 0, rc->right, 0);
-	}
-}
-
-void DisplayWindowView::DrawThumbnail(HDC hdcMem)
-{
-	if (!m_bThumbnailExtracted)
-	{
-		ExtractThumbnailImage();
-	}
-	else
-	{
-		if (!m_bThumbnailExtractionFailed)
-		{
-			RECT rc;
-			GetClientRect(GetHWND(), &rc);
-
-			HDC hdcSrc = CreateCompatibleDC(hdcMem);
-			auto hBitmapOld = (HBITMAP) SelectObject(hdcSrc, m_hbmThumbnail);
-
-			BitBlt(hdcMem, m_xColumnFinal, THUMB_IMAGE_TOP, GetRectWidth(&rc) - m_xColumnFinal,
-				GetRectHeight(&rc) - THUMB_HEIGHT_DELTA, hdcSrc, 0, 0, SRCCOPY);
-
-			SelectObject(hdcSrc, hBitmapOld);
-			DeleteDC(hdcSrc);
-		}
 	}
 }
 
@@ -471,65 +699,6 @@ void DisplayWindowView::ExtractThumbnailImageInternal(ThumbnailEntry *pte)
 	}
 }
 
-void DisplayWindowView::PaintText(HDC hdc, unsigned int x)
-{
-	RECT rcClient;
-	RECT rcText;
-	int xCurrent;
-	int iTextBottom;
-	int iLine = 0;
-	int iCurrentColumnWidth = 0;
-	unsigned int i = 0;
-
-	/* Needed to get character widths properly. */
-	HGDIOBJ hOriginalObject = SelectObject(hdc, m_font.get());
-
-	SetBkMode(hdc, TRANSPARENT);
-	SetTextColor(hdc, m_config->displayWindowTextColor.get());
-
-	GetClientRect(GetHWND(), &rcClient);
-	xCurrent = x;
-
-	/* TODO: Fix. */
-	for (i = 0; i < m_lines.size(); i++)
-	{
-		SIZE stringSize;
-
-		GetTextExtentPoint32(hdc, m_lines.at(i).c_str(), static_cast<int>(std::size(m_lines.at(i))),
-			&stringSize);
-
-		iTextBottom = (iLine * stringSize.cy) + m_LineSpacing + stringSize.cy;
-
-		if (abs(iTextBottom - rcClient.bottom) < TEXT_VERTICAL_THRESHOLD)
-		{
-			xCurrent += iCurrentColumnWidth + TEXT_COLUMN_SPACING;
-			iCurrentColumnWidth = 0;
-			iLine = 0;
-		}
-
-		iCurrentColumnWidth = std::max(iCurrentColumnWidth, static_cast<int>(stringSize.cx));
-
-		rcText.left = xCurrent;
-		rcText.top = (iLine * stringSize.cy) + m_LineSpacing;
-		rcText.right = rcText.left + stringSize.cx;
-		rcText.bottom = rcText.top + stringSize.cy;
-		TransparentTextOut(hdc, m_lines.at(i).c_str(), &rcText);
-
-		iLine++;
-	}
-
-	/* Needed for thumbnail image. */
-	xCurrent += iCurrentColumnWidth + TEXT_COLUMN_SPACING;
-	m_xColumnFinal = xCurrent;
-
-	SelectObject(hdc, hOriginalObject);
-}
-
-void DisplayWindowView::TransparentTextOut(HDC hdc, const TCHAR *text, RECT *prcText)
-{
-	DrawText(hdc, text, lstrlen(text), prcText, DT_LEFT | DT_NOPREFIX);
-}
-
 LONG DisplayWindowView::OnMouseMove(LPARAM lParam)
 {
 	POINT cursorPos;
@@ -581,16 +750,10 @@ LONG DisplayWindowView::OnMouseMove(LPARAM lParam)
 			LoadCursor(NULL, m_config->displayWindowVertical.get() ? IDC_SIZEWE : IDC_SIZENS));
 	}
 
-	/* If there is a thumbnail preview
-	for an image been shown, and the
-	mouse is over the thumbnail, set the
-	mouse pointer to a hand. */
+	/* Custom (preview pane): the preview block is clickable, so the pointer becomes a hand over it. */
 	if (m_bShowThumbnail)
 	{
-		RECT rcThumbnail;
-
-		SetRect(&rcThumbnail, m_xColumnFinal, THUMB_IMAGE_TOP, m_xColumnFinal + m_iImageWidth,
-			THUMB_IMAGE_TOP + m_iImageHeight);
+		RECT rcThumbnail = GetPreviewBox();
 
 		if (PtInRect(&rcThumbnail, cursorPos))
 		{
@@ -621,15 +784,11 @@ void DisplayWindowView::OnLButtonDown(LPARAM lParam)
 		SetCapture(GetHWND());
 	}
 
-	/* If an image thumbnail was clicked, open
-	the image and set the mouse pointer back to
-	the regular pointer. */
+	/* Custom (preview pane): clicking the preview opens the file, the same as before - only the area
+	to hit is the preview block now. */
 	if (m_bShowThumbnail && m_delegate)
 	{
-		RECT rcThumbnail;
-
-		SetRect(&rcThumbnail, m_xColumnFinal, THUMB_IMAGE_TOP, m_xColumnFinal + m_iImageWidth,
-			THUMB_IMAGE_TOP + m_iImageHeight);
+		RECT rcThumbnail = GetPreviewBox();
 
 		if (PtInRect(&rcThumbnail, cursorPos))
 		{
@@ -650,8 +809,8 @@ void DisplayWindowView::OnShowContextMenu(const POINT &ptScreen)
 	auto res = ScreenToClient(GetHWND(), &ptClient);
 	CHECK(res);
 
-	RECT rc = { MAIN_ICON_LEFT, MAIN_ICON_TOP, MAIN_ICON_LEFT + m_folderIconWidth,
-		MAIN_ICON_TOP + m_folderIconHeight };
+	// Custom (preview pane): the folder icon sits in the header now.
+	RECT rc = { 16, 16, 16 + m_folderIconWidth, 16 + m_folderIconHeight };
 
 	if (PtInRect(&rc, ptClient))
 	{

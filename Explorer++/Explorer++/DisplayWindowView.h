@@ -98,12 +98,16 @@ private:
 	LONG OnMouseMove(LPARAM lParam);
 	void OnLButtonDown(LPARAM lParam);
 	void OnShowContextMenu(const POINT &ptScreen);
-	void PaintText(HDC, unsigned int);
-	void TransparentTextOut(HDC hdc, const TCHAR *text, RECT *prcText);
-	void DrawThumbnail(HDC hdcMem);
 
+	// Custom (preview pane): the pane is drawn in three parts instead of one flat run of text - a
+	// header (icon, name, type), a preview block (thumbnail or a large icon), and one aligned row per
+	// detail. Anything that doesn't fit is clipped instead of flowing into a second column.
 	void Draw(HDC hdc, RECT *rc, RECT *updateRect);
 	void DrawBackground(HDC hdcMem, RECT *rc);
+	int DrawHeader(HDC hdcMem, RECT *rc);
+	int DrawPreviewBlock(HDC hdcMem, RECT *rc, int top, int bottom);
+	void DrawDetails(HDC hdcMem, RECT *rc, int top);
+	void DrawEmptyState(HDC hdcMem, RECT *rc);
 
 	void ExtractThumbnailImage();
 	static DWORD WINAPI ThreadExtractThumbnailImage(LPVOID lpParameter);
@@ -112,6 +116,11 @@ private:
 
 	void InvalidateWindow();
 	void OnFontConfigChanged();
+	// Custom (preview pane): bold + small variations of the configured preview font.
+	void CreateVariationFonts();
+
+	// Custom (preview pane): the dim colour used for the type line, the keys and the separators.
+	static inline const Gdiplus::Color m_separatorColour{ 150, 150, 150 };
 
 	DisplayWindowViewDelegate *m_delegate = nullptr;
 	const Config *const m_config;
@@ -125,10 +134,15 @@ private:
 	int m_defaultFolderIconIndex;
 
 	wil::unique_hfont m_font;
+	// Custom (preview pane): the name is drawn bolder than the details, and the type line dimmer.
+	wil::unique_hfont m_fontBold;
+	wil::unique_hfont m_fontSmall;
 
-	/* Text drawing attributes. */
-	unsigned int m_LineSpacing;
-	unsigned int m_LeftIndent;
+	// Custom (preview pane): where the preview image was drawn, so a click on it can open the file
+	// (kept in client coordinates, like the rest of the hit testing here).
+	RECT m_previewRect = {};
+	RECT GetPreviewBox() const;
+
 
 	/* Text buffers (for internal redrawing operations). */
 	std::vector<std::wstring> m_lines;
@@ -147,8 +161,6 @@ private:
 	BOOL m_bThumbnailExtracted;
 	BOOL m_bThumbnailExtractionFailed;
 	std::vector<ThumbnailEntry> m_thumbnailEntries;
-
-	int m_xColumnFinal;
 
 	ResizeRequestedCallback m_resizeRequestedCallback;
 };

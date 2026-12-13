@@ -126,3 +126,13 @@ Har custom feature: kya kiya, kaunsi files badli/judi, aur kyun.
 - Naya `FolderSizeResolver.h`: ek hi jagah se size — Everything → `folderlinks.txt` mapping → junction target → (mapping ka junction target). Preview worker aur size column dono ab yahi use karte hain, isliye dono kabhi alag jawab nahi denge.
 - `folderlinks.txt` example line theek ki (`link path = real path`).
 - Column pehle se background thread pool par chalta hai, isliye UI block nahi hota.
+
+### Round 15 - preview pane rebuild (drawing)
+- Pane pehle se right side me docked tha (`DisplayWindowVertical`), par drawing purani thi: fixed 80 px indent, text do column me bah raha tha, koi header nahi. Ab teen hisse hain (`DisplayWindowView.cpp`):
+  - **Header:** chhota icon (40 px), bold naam, uske neeche dim type line, aur ek hairline separator (`DrawHeader`).
+  - **Preview block:** thumbnail aspect ratio ke saath box me fit (stretch nahi), `HALFTONE`; thumbnail na ho to ek centred 72 px icon (`DrawPreviewBlock`).
+  - **Details:** har line `Key: value` par toot ke ek hi column me aligned, key dim aur value normal colour, overflow par ellipsis. Do column wala flow gaya (`DrawDetails`).
+- Kuch select na ho to pane me dim "Select a file or folder to see it here" (`DrawEmptyState`).
+- Naam ke liye bold aur type/keys ke liye small font (`CreateVariationFonts`, `m_fontBold`, `m_fontSmall`).
+- Preview par click se file khulti hai — ab hit area naya preview box hai (`m_previewRect`, `GetPreviewBox`), purana `m_xColumnFinal` gaya.
+- Dead code hataya: `PaintText`, `TransparentTextOut`, `DrawThumbnail`, `m_LeftIndent`, `m_LineSpacing`, `m_xColumnFinal`.
