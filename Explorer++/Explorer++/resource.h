@@ -1061,6 +1061,16 @@
 #define IDM_VIEW_TILES                  40562
 #define IDM_CYCLE_VIEW                  40563
 
+
+
+// Custom (Surya fork): keyboard shortcuts options page
+#define IDD_OPTIONS_SHORTCUTS            666
+#define IDS_OPTIONS_SHORTCUTS_TITLE      1377
+#define IDC_SC_LIST                      2020
+#define IDC_SC_HOTKEY                    2021
+#define IDC_SC_SET                       2022
+#define IDC_SC_REMOVE                    2023
+#define IDC_SC_STATUS                    2024
 // Next default values for new objects
 // 
 #ifdef APSTUDIO_INVOKED

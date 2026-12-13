@@ -1,4 +1,4 @@
-﻿<?xml version="1.0" encoding="utf-8"?>
+<?xml version="1.0" encoding="utf-8"?>
 <Project DefaultTargets="Build" ToolsVersion="4.0" xmlns="http://schemas.microsoft.com/developer/msbuild/2003">
   <ItemGroup Label="ProjectConfigurations">
     <ProjectConfiguration Include="Debug-Asan|ARM64">
@@ -1480,6 +1480,7 @@
     <ClCompile Include="ShellBrowser\TileView.cpp" />
     <ClCompile Include="ShellBrowser\ViewModes.cpp" />
     <ClCompile Include="SplitFileDialog.cpp" />
+    <ClCompile Include="ShortcutsOptionsPage.cpp" />
     <ClCompile Include="StatusBar.cpp" />
     <ClCompile Include="stdafx.cpp">
       <PrecompiledHeader Condition="'$(Configuration)|$(Platform)'=='Debug|Win32'">Create</PrecompiledHeader>
@@ -1725,6 +1726,7 @@
     <ClInclude Include="ShellBrowser\ColumnHelper.h" />
     <ClInclude Include="ShellBrowser\NavigationEvents.h" />
     <ClInclude Include="ShellBrowser\ShellBrowserEvents.h" />
+    <ClInclude Include="ShortcutsOptionsPage.h" />
     <ClInclude Include="StatusBar.h" />
     <ClInclude Include="StatusBarView.h" />
     <ClInclude Include="TabEvents.h" />

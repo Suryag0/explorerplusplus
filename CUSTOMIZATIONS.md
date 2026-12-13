@@ -186,3 +186,11 @@ Har custom feature: kya kiya, kaunsi files badli/judi, aur kyun.
 - `BrowserViewImpl.cpp` (`RedrawMenuBar`): menu detached ho to `DrawMenuBar` skip (warna CHECK fail).
 - `BrowserViewImpl.cpp` (`ApplyMenuBarVisibility`): `SetMenu` ke baad `SWP_FRAMECHANGED` se non-client area recalculate hota hai, taaki menu hide/show par layout theek rahe.
 - `BrowserViewImpl.h/.cpp`: `static bool applied` (jo saari windows ke liye ek hi tha) hata kar member `m_menuBarVisibilityApplied` kiya — ab har window apna menu bar independently apply karti hai.
+### Round 19 - shortcut editor Options page ke andar
+- Naya `ShortcutsOptionsPage.h/.cpp` (`OptionsPage` subclass). Options dialog ke left list me `Default Settings` aur `Advanced` ke **neeche** "Shortcuts" page aata hai - alag dialog nahi khulta, wahi Options window ke andar dikhta hai.
+- Page me: commands ki list (Command | Shortcut columns), "New shortcut" box (read-only edit jo dabaye gaye keys record karta hai), `Set` / `Remove` buttons, aur neeche ek status line.
+- Conflict par warning: jo keys pehle se kisi aur command ki hain to "already in use, move it?" poocha jata hai; haan par wo shortcut purane command se hat jata hai.
+- `ShortcutEditor.h`: purana runtime dialog UI (`Show`, `DialogState`, `CreateChild` waghaira) hata diya. Ab ye header sirf save/load/apply logic (`GetShortcut`, `SetShortcut`, `Save`, `ApplySavedShortcuts`, `PrettyName`, `NameForCommand`) rakhta hai, jo naye page aur Files/Folders page dono use karte hain.
+- `FilesFoldersOptionsPage`: "Keyboard shortcuts..." button aur uska handler hata diya (ab left side ka page hi kaafi hai). Zip shortcut edit box jaisa hi rehta hai.
+- Dark theme: page ke saare controls banne ke baad `ApplyThemeToWindowAndChildren` call hota hai. Aur `WindowThemeManagerImpl` ka `DialogSubclass` (WM_CTLCOLORDLG / WM_CTLCOLORSTATIC / WM_CTLCOLOREDIT / WM_CTLCOLORLISTBOX / WM_CTLCOLORBTN) page ke controls ko dark background/text deta hai - is liye list view, edit box, buttons, static labels sab dark dikhte hain (pehle shortcut window safed dikh rahi thi).
+- `Explorer++.rc`/`resource.h`: `IDD_OPTIONS_SHORTCUTS` (666), `IDS_OPTIONS_SHORTCUTS_TITLE` (1377), `IDC_SC_LIST` (2020), `IDC_SC_HOTKEY` (2021), `IDC_SC_SET` (2022), `IDC_SC_REMOVE` (2023), `IDC_SC_STATUS` (2024).

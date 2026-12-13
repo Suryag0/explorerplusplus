@@ -18,6 +18,7 @@
 #include "StartupOptionsPage.h"
 #include "TabsOptionsPage.h"
 #include "WindowOptionsPage.h"
+#include "ShortcutsOptionsPage.h"
 #include "../Helper/DpiCompatibility.h"
 #include "../Helper/ScopedRedrawDisabler.h"
 #include "../Helper/WindowHelper.h"
@@ -153,6 +154,10 @@ void OptionsDialog::AddPages()
 		std::bind(&OptionsDialog::OnSettingChanged, this), m_tipWnd));
 	AddPage(std::make_unique<AdvancedOptionsPage>(m_hDlg, m_resourceLoader, m_config,
 		std::bind(&OptionsDialog::OnSettingChanged, this), m_tipWnd));
+
+	// Custom: keyboard shortcuts page (last item, below Default Settings / Advanced).
+	AddPage(std::make_unique<ShortcutsOptionsPage>(m_hDlg, m_resourceLoader, m_config,
+		std::bind(&OptionsDialog::OnSettingChanged, this), m_tipWnd, m_appServices));
 }
 
 void OptionsDialog::AddPage(std::unique_ptr<OptionsPage> page)

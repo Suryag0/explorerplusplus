@@ -280,13 +280,6 @@ void FilesFoldersOptionsPage::OnCommand(WPARAM wParam, LPARAM lParam)
 		}
 		break;
 
-		case IDC_OPTIONS_SHORTCUTS:
-		{
-			ShortcutEditor::Show(GetDialog(),
-				m_appServices->GetAcceleratorManager());
-		}
-		break;
-
 		case IDC_SETTINGS_CHECK_SINGLECLICK:
 			EnableWindow(GetDlgItem(GetDialog(), IDC_OPTIONS_HOVER_TIME),
 				IsDlgButtonChecked(GetDialog(), LOWORD(wParam)) == BST_CHECKED);
