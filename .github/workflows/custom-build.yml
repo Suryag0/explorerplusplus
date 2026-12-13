@@ -29,9 +29,11 @@ jobs:
         with:
           msbuild-architecture: x64
 
-      # vcpkg needed for bootstrap; clone directly since .git is a gitdir file
+      # vcpkg needed for bootstrap; clone directly (recursive) since .git is a gitdir file
       - name: Clone vcpkg
-        run: git clone https://github.com/microsoft/vcpkg.git Explorer++/ThirdParty/vcpkg --depth 1
+        run: |
+          if (Test-Path "Explorer++/ThirdParty/vcpkg") { Remove-Item "Explorer++/ThirdParty/vcpkg" -Recurse -Force }
+          git clone https://github.com/microsoft/vcpkg.git Explorer++/ThirdParty/vcpkg --depth 1 --recursive
 
       - name: Cache vcpkg binary packages
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
