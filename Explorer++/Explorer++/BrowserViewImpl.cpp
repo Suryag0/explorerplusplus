@@ -107,7 +107,7 @@ void BrowserViewImpl::ApplyMenuBarVisibility(bool show)
 	}
 
 	::SetMenu(GetHWND(), show ? m_mainMenuHandle : nullptr);
-	RedrawWindow(GetHWND(), nullptr, nullptr, RDW_FRAME | RDW_INVALIDATE);
+	::DrawMenuBar(GetHWND());
 }
 
 HWND BrowserViewImpl::CreateBrowserWindow(const RECT &bounds)
