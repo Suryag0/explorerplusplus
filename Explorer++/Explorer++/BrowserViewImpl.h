@@ -99,6 +99,7 @@ private:
 	const ResourceLoader *const m_resourceLoader;
 	HWND m_lastFocusedWindow = nullptr;
 	std::vector<boost::signals2::scoped_connection> m_connections;
+	std::unique_ptr<ThemeWindowTracker> m_themeWindowTracker;
 
 	// Custom: menu bar (File/Edit/...) show/hide. The handle is captured after the menu is first
 	// attached, so it can be detached and re-attached without destroying the menu.
