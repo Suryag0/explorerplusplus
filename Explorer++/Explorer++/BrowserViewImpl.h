@@ -86,8 +86,6 @@ private:
 	void OnBrowserLifecycleStateChanged(BrowserWindow::LifecycleState updatedState);
 
 	void UpdateWindowText();
-
-	// DropTargetDelegate
 	DWORD DragEnter(IDataObject *dataObject, DWORD keyState, POINT pt, DWORD effect) override;
 	DWORD DragOver(DWORD keyState, POINT pt, DWORD effect) override;
 	void DragLeave() override;
@@ -101,12 +99,6 @@ private:
 	const ResourceLoader *const m_resourceLoader;
 	HWND m_lastFocusedWindow = nullptr;
 	std::vector<boost::signals2::scoped_connection> m_connections;
-
-	// Custom: menu bar (File/Edit/...) show/hide. The handle is captured after the menu is first
-	// attached, so it can be detached and re-attached without destroying the menu.
-	HMENU m_mainMenuHandle = nullptr;
-	bool m_menuBarVisibilityApplied = false;
-	void ApplyMenuBarVisibility(bool show);
 
 	std::unique_ptr<ThemeWindowTracker> m_themeWindowTracker;
 
