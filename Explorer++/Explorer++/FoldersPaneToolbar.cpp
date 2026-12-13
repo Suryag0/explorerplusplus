@@ -14,12 +14,12 @@
 namespace
 {
 
-class CloseButton : public ToolbarButton
+class ManageBookmarksButton : public ToolbarButton
 {
 public:
-	CloseButton(Config *config, const ResourceLoader *resourceLoader, int imageIndex) :
-		ToolbarButton(std::bind(&CloseButton::OnClicked, this)),
-		m_config(config),
+	ManageBookmarksButton(HWND viewHwnd, const ResourceLoader *resourceLoader, int imageIndex) :
+		ToolbarButton(std::bind(&ManageBookmarksButton::OnClicked, this)),
+		m_viewHwnd(viewHwnd),
 		m_resourceLoader(resourceLoader),
 		m_imageIndex(imageIndex)
 	{
@@ -37,7 +37,7 @@ public:
 
 	std::wstring GetTooltipText() const override
 	{
-		return m_resourceLoader->LoadString(IDS_HIDE_FOLDERS_PANE);
+		return m_resourceLoader->LoadString(IDS_TOOLBAR_MANAGEBOOKMARKS);
 	}
 
 	std::optional<int> GetImageIndex() const override
@@ -48,10 +48,11 @@ public:
 private:
 	void OnClicked()
 	{
-		m_config->showFolders = false;
+		::PostMessageW(GetParent(GetParent(m_viewHwnd)), WM_COMMAND,
+			IDM_BOOKMARKS_MANAGE_BOOKMARKS, 0);
 	}
 
-	Config *const m_config;
+	HWND m_viewHwnd;
 	const ResourceLoader *const m_resourceLoader;
 	const int m_imageIndex;
 };
@@ -63,6 +64,7 @@ FoldersPaneToolbar::FoldersPaneToolbar(FoldersPaneToolbarView *view, Config *con
 	const ResourceLoader *resourceLoader) :
 	ToolbarBase(view, menuHelpTextHost, acceleratorManager)
 {
+	(void)config;
 	auto &dpiCompat = DpiCompatibility::GetInstance();
 	UINT dpi = dpiCompat.GetDpiForWindow(view->GetHWND());
 	int iconWidth = dpiCompat.GetSystemMetricsForDpi(SM_CXSMICON, dpi);
@@ -70,12 +72,13 @@ FoldersPaneToolbar::FoldersPaneToolbar(FoldersPaneToolbarView *view, Config *con
 	m_imageList.reset(ImageList_Create(iconWidth, iconHeight, ILC_COLOR32 | ILC_MASK, 1, 0));
 	CHECK(m_imageList);
 
-	auto closeIcon =
-		resourceLoader->LoadBitmap(Icon::CloseButton, iconWidth, iconHeight);
-	int closeIconImageIndex = ImageHelper::AddBitmapToImageList(m_imageList.get(), closeIcon.get());
+	auto manageIcon =
+		resourceLoader->LoadBitmap(Icon::Bookmarks, iconWidth, iconHeight);
+	int manageIconImageIndex = ImageHelper::AddBitmapToImageList(m_imageList.get(), manageIcon.get());
 
 	view->SetImageList(m_imageList.get());
 
-	auto closeButton = std::make_unique<CloseButton>(config, resourceLoader, closeIconImageIndex);
-	view->AddButton(std::move(closeButton), 0);
+	auto manageButton = std::make_unique<ManageBookmarksButton>(view->GetHWND(), resourceLoader,
+		manageIconImageIndex);
+	view->AddButton(std::move(manageButton), 0);
 }
