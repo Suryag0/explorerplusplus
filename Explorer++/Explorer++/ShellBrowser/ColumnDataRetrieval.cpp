@@ -9,6 +9,7 @@
 #include "ItemData.h"
 #include "AgeColumns.h"
 #include "../EverythingClient.h"
+#include "../FolderSizeResolver.h"
 #include "../Helper/DriveInfo.h"
 #include "../Helper/FileOperations.h"
 #include "../Helper/FolderSize.h"
@@ -320,8 +321,10 @@ std::wstring GetSizeColumnText(const BasicItemInfo_t &itemInfo,
 std::wstring GetFolderSizeColumnText(const BasicItemInfo_t &itemInfo,
 	const GlobalFolderSettings &globalFolderSettings)
 {
-	// Custom: folder sizes come from Everything (no scanning of the disk).
-	auto result = EverythingClient::GetFolderSize(itemInfo.getFullPath());
+	// Custom: folder sizes come from Everything (no scanning of the disk). A junction or mapped folder
+	// has no size of its own there, so the shared resolver also tries folderlinks.txt and the
+	// junction target before giving up. This runs on the column worker thread, never on the UI thread.
+	auto result = FolderSizeResolver::Resolve(itemInfo.getFullPath());
 
 	if (result.status != EverythingClient::Status::Ok)
 	{

@@ -120,3 +120,9 @@ Har custom feature: kya kiya, kaunsi files badli/judi, aur kyun.
 - Same folders pehle se queue me ya gin rahe hon to naya request nahi bhejta (`FolderSizeState::inFlightSignature`) — dobara slow walk shuru nahi hota.
 - Ek preview me ek hi size line judti hai (apply ke baad signature clear).
 - `folder_size_log.txt` reh gaya hai (round 12) — bug report karne me kaam aayega.
+
+### Round 14 - "not indexed" asli fix (size column)
+- Wajah: list ka **size column** (`ColumnDataRetrieval.cpp` `GetFolderSizeColumnText`) sirf Everything se seedha poochta tha. `folderlinks.txt` ka mapping aur junction target wo use hi nahi karta tha, isliye OneDrive/junction folders par hamesha "not indexed" aata tha (preview theek tha).
+- Naya `FolderSizeResolver.h`: ek hi jagah se size — Everything → `folderlinks.txt` mapping → junction target → (mapping ka junction target). Preview worker aur size column dono ab yahi use karte hain, isliye dono kabhi alag jawab nahi denge.
+- `folderlinks.txt` example line theek ki (`link path = real path`).
+- Column pehle se background thread pool par chalta hai, isliye UI block nahi hota.
