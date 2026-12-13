@@ -534,7 +534,8 @@ void DisplayWindowView::DrawBackground(HDC hdcMem, RECT *rc)
 	// pane look like a separate blue window instead of part of the app.
 	Gdiplus::Color background;
 	background.SetFromCOLORREF(m_config->displayWindowCentreColor.get());
-	graphics.FillRectangle(&background, displayRect);
+	Gdiplus::SolidBrush backgroundBrush(background);
+	graphics.FillRectangle(&backgroundBrush, displayRect);
 
 	/* This draws a separator line across the top edge of the window,
 	so that it is visually separated from other windows. */
