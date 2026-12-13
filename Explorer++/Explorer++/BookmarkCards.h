@@ -199,7 +199,7 @@ private:
 	{
 		// Custom: keep the bookmark panel fonts in sync with the main font (Ctrl +/-).
 		m_connections.push_back(appServices->GetConfig()->mainFont.addObserver(
-			[this] { CreateFonts(); Rebuild(); }));
+			[this](const std::optional<CustomFont> &) { CreateFonts(); Rebuild(); }));
 
 		// Any change to the bookmarks simply rebuilds the cards.
 		auto rebuild = [this](auto &&...) { Rebuild(); };
