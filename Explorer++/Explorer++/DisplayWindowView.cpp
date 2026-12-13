@@ -332,10 +332,10 @@ int DisplayWindowView::DrawPreviewBlock(HDC hdcMem, RECT *rc, int top, int botto
 {
 	const int padding = 16;
 
-	// The preview gets the space left over, but never more than half of the pane: details matter more
-	// than a huge picture on a small window.
-	int detailsReserve = std::min(220, (bottom - top) / 2);
-	int previewHeight = std::max(0, bottom - top - detailsReserve);
+	// The preview gets a fixed share of the pane: a small window still leaves room for the details,
+	// which is what people actually read.
+	int detailsReserve = std::max(160, (bottom - top) * 3 / 5);
+	int previewHeight = std::max(0, std::min(bottom - top - detailsReserve, (bottom - top) / 2));
 
 	m_previewRect.left = padding;
 	m_previewRect.right = rc->right - padding;
@@ -530,20 +530,11 @@ void DisplayWindowView::DrawBackground(HDC hdcMem, RECT *rc)
 
 	Gdiplus::Rect displayRect(0, 0, rc->right - rc->left, rc->bottom - rc->top);
 
-	Gdiplus::GraphicsPath path;
-	path.AddRectangle(displayRect);
-	Gdiplus::PathGradientBrush pgb(&path);
-	pgb.SetCenterPoint(Gdiplus::Point(0, 0));
-
-	Gdiplus::Color centreColor;
-	centreColor.SetFromCOLORREF(m_config->displayWindowCentreColor.get());
-	pgb.SetCenterColor(centreColor);
-
-	Gdiplus::Color surroundColor;
-	surroundColor.SetFromCOLORREF(m_config->displayWindowSurroundColor.get());
-	INT count = 1;
-	pgb.SetSurroundColors(&surroundColor, &count);
-	graphics.FillRectangle(&pgb, displayRect);
+	// Custom (preview pane): a flat surface in the configured colour. The old path-gradient made the
+	// pane look like a separate blue window instead of part of the app.
+	Gdiplus::Color background;
+	background.SetFromCOLORREF(m_config->displayWindowCentreColor.get());
+	graphics.FillRectangle(&background, displayRect);
 
 	/* This draws a separator line across the top edge of the window,
 	so that it is visually separated from other windows. */
