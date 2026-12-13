@@ -1,4 +1,4 @@
-# CUSTOMIZATIONS.md
+﻿# CUSTOMIZATIONS.md
 
 Har custom feature: kya kiya, kaunsi files badli/judi, aur kyun.
 (Naya code jitna ho sake nayi files me; purani Explorer++ files me chhote badlaav.)
@@ -179,4 +179,10 @@ Har custom feature: kya kiya, kaunsi files badli/judi, aur kyun.
 ### Round 17 - bookmark section cross button replace + cleanup
 - `FoldersPaneToolbar.cpp`: `CloseButton` (cross/X button jo folders pane hide karne ke liye `showFolders = false` karta tha) hata diya. Uski jagah `ManageBookmarksButton` joda — `Icon::Bookmarks` icon, tooltip "Manage Bookmarks", click par `IDM_BOOKMARKS_MANAGE_BOOKMARKS` post hota hai jisse `ManageBookmarksDialog` khulta hai.
 - `FoldersPaneView.h/.cpp`: Purana "..." (manage bookmarks) button hata diya (`m_manageButton`, `OnManageBookmarksClicked`, WM_COMMAND id 1001). Ab sirf toolbar ka naya button raha.
-
+### Round 18 - menu bar crash fix (real cause)
+- `WindowThemeManagerImpl.cpp`: dark mode ka `WM_NCPAINT`/`WM_NCACTIVATE` handler `GetMenuBarInfo()` + `CHECK(res)` karta tha. Jab menu bar detach hota hai (`SetMenu(hwnd, nullptr)`), `GetMenuBarInfo` fail hota hai -> CHECK fail -> `DebugBreak` -> launch crash (dump code `0x80000003`). Ab menu na hone par handler `break` karta hai (ya `GetMenu()` null ho to return).
+- `WindowThemeManagerImpl.cpp` (`WM_MEASUREITEM`): `GetMenu()` null ho to `CHECK` ki jagah `break`.
+- `WindowThemeManagerImpl.cpp` (`ApplyThemeToMainWindow`): menu na ho to owner-draw setup skip (subclass phir bhi lagta hai, taaki menu wapas aane par dark theme kaam kare).
+- `BrowserViewImpl.cpp` (`RedrawMenuBar`): menu detached ho to `DrawMenuBar` skip (warna CHECK fail).
+- `BrowserViewImpl.cpp` (`ApplyMenuBarVisibility`): `SetMenu` ke baad `SWP_FRAMECHANGED` se non-client area recalculate hota hai, taaki menu hide/show par layout theek rahe.
+- `BrowserViewImpl.h/.cpp`: `static bool applied` (jo saari windows ke liye ek hi tha) hata kar member `m_menuBarVisibilityApplied` kiya — ab har window apna menu bar independently apply karti hai.

@@ -437,12 +437,11 @@ void BrowserViewImpl::Show(WindowShowState showState)
 	ShowWindow(GetHWND(), ShowStateToNativeShowState(showState));
 	UpdateWindow(GetHWND());
 
-	// Custom: apply menu bar visibility once after the window is first shown, so SetMenu/RedrawWindow
-	// don't run on a not-yet-visible window (that caused a launch crash).
-	static bool applied = false;
-	if (!applied)
+	// Custom: apply menu bar visibility once after the window is first shown, so SetMenu/DrawMenuBar
+	// don't run on a not-yet-visible window.
+	if (!m_menuBarVisibilityApplied)
 	{
-		applied = true;
+		m_menuBarVisibilityApplied = true;
 		ApplyMenuBarVisibility(m_config->showMenuBar.get());
 	}
 }
@@ -455,6 +454,12 @@ void BrowserViewImpl::ApplyMenuBarVisibility(bool show)
 	}
 
 	::SetMenu(GetHWND(), show ? m_mainMenuHandle : nullptr);
+
+	// Changing the menu changes the non-client area, so the frame needs to be recalculated. Without
+	// this, the client area would keep the old size and the child windows would leave a gap (or
+	// overlap the frame).
+	SetWindowPos(GetHWND(), nullptr, 0, 0, 0, 0,
+		SWP_NOMOVE | SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE | SWP_FRAMECHANGED);
 	::DrawMenuBar(GetHWND());
 }
 
@@ -470,6 +475,13 @@ void BrowserViewImpl::Activate()
 
 void BrowserViewImpl::RedrawMenuBar()
 {
+	// Custom: the menu bar may be detached (see ApplyMenuBarVisibility()), in which case there's
+	// nothing to redraw.
+	if (!::GetMenu(GetHWND()))
+	{
+		return;
+	}
+
 	auto res = DrawMenuBar(GetHWND());
 	CHECK(res);
 }

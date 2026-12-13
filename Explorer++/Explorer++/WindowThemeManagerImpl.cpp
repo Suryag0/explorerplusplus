@@ -203,6 +203,15 @@ void WindowThemeManagerImpl::ApplyThemeToMainWindow(HWND hwnd, bool enableDarkMo
 		std::bind_front(&WindowThemeManagerImpl::MainWindowSubclass, this)));
 
 	auto mainMenu = GetMenu(hwnd);
+
+	// Custom: the menu bar can be detached from the window (menu bar hidden option). The subclass
+	// is still installed, since the menu bar can be re-attached later; only the owner-draw setup
+	// below needs the menu to be present.
+	if (!mainMenu)
+	{
+		return;
+	}
+
 	int numItems = GetMenuItemCount(mainMenu);
 
 	for (int i = 0; i < numItems; i++)
@@ -557,7 +566,12 @@ LRESULT WindowThemeManagerImpl::MainWindowSubclass(HWND hwnd, UINT msg, WPARAM w
 		// Only items in the menu bar are owner-drawn, so the menu will always be the menu
 		// associated with the window.
 		auto menu = GetMenu(hwnd);
-		CHECK(menu);
+
+		// Custom: the menu bar can be detached from the window (menu bar hidden option).
+		if (!menu)
+		{
+			break;
+		}
 
 		auto text = MenuHelper::GetItemText(menu, static_cast<UINT>(measureItem->itemData),
 			MenuHelper::ItemLookup::ByPosition);
@@ -757,6 +771,13 @@ LRESULT WindowThemeManagerImpl::MainWindowSubclass(HWND hwnd, UINT msg, WPARAM w
 			break;
 		}
 
+		// Custom: the menu bar can be detached from the window (menu bar hidden option). In that
+		// case there's no menu bar border to paint over, and GetMenuBarInfo() below would fail.
+		if (!GetMenu(hwnd))
+		{
+			break;
+		}
+
 		auto defWindowProcResult = DefWindowProc(hwnd, msg, wParam, lParam);
 
 		RECT windowRect;
@@ -766,7 +787,10 @@ LRESULT WindowThemeManagerImpl::MainWindowSubclass(HWND hwnd, UINT msg, WPARAM w
 		MENUBARINFO barInfo = {};
 		barInfo.cbSize = sizeof(barInfo);
 		res = GetMenuBarInfo(hwnd, OBJID_MENU, 0, &barInfo);
-		CHECK(res);
+		if (!res)
+		{
+			break;
+		}
 
 		// The border is drawn directly underneath the menu bar.
 		RECT menuBarBorderRect = { barInfo.rcBar.left, barInfo.rcBar.bottom, barInfo.rcBar.right,
