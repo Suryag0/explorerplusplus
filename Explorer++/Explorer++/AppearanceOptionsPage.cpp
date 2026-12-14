@@ -33,6 +33,8 @@ std::unique_ptr<ResizableDialogHelper> AppearanceOptionsPage::InitializeResizeDi
 		SizingType::Horizontal);
 	controls.emplace_back(GetDlgItem(GetDialog(), IDC_STATIC_RESTART_NOTICE), MovingType::None,
 		SizingType::Horizontal);
+	controls.emplace_back(GetDlgItem(GetDialog(), IDC_OPTIONS_BREADCRUMBS), MovingType::None,
+		SizingType::Horizontal);
 	return std::make_unique<ResizableDialogHelper>(GetDialog(), controls);
 }
 
@@ -61,6 +63,10 @@ void AppearanceOptionsPage::InitializeControls()
 
 	CheckDlgButton(GetDialog(), IDC_OPTIONS_SHOW_RIBBON,
 		m_config->showMenuBar.get() ? BST_CHECKED : BST_UNCHECKED);
+
+	// Custom: breadcrumb (clickable path) in the address bar.
+	CheckDlgButton(GetDialog(), IDC_OPTIONS_BREADCRUMBS,
+		m_config->showBreadcrumbs.get() ? BST_CHECKED : BST_UNCHECKED);
 
 	std::vector<ComboBoxItem> iconSetItems;
 
@@ -139,6 +145,12 @@ void AppearanceOptionsPage::OnCommand(WPARAM wParam, LPARAM lParam)
 		return;
 	}
 
+	if (LOWORD(wParam) == IDC_OPTIONS_BREADCRUMBS && HIWORD(wParam) == BN_CLICKED)
+	{
+		m_settingChangedCallback();
+		return;
+	}
+
 	if (HIWORD(wParam) != 0)
 	{
 		switch (HIWORD(wParam))
@@ -173,4 +185,7 @@ void AppearanceOptionsPage::SaveSettings()
 
 	m_config->showMenuBar =
 		(IsDlgButtonChecked(GetDialog(), IDC_OPTIONS_SHOW_RIBBON) == BST_CHECKED);
+
+	m_config->showBreadcrumbs =
+		(IsDlgButtonChecked(GetDialog(), IDC_OPTIONS_BREADCRUMBS) == BST_CHECKED);
 }

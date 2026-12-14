@@ -411,7 +411,9 @@ public:
 
 		auto totalFor = [&](int fullColumns)
 		{
-			int total = (levels - fullColumns) * stripWidth;
+			// Custom: all older parents share one single vertical strip now, so its width is added
+			// once (before, every one of them had a strip of its own).
+			int total = (levels - fullColumns) > 0 ? stripWidth : 0;
 
 			for (int i = levels - fullColumns; i < levels; i++)
 			{
@@ -465,7 +467,9 @@ private:
 	static constexpr int COLUMN_WIDTH = 230;
 	// Every parent column is this much of the width of the column on its right (0.85 = 15% narrower).
 	static constexpr double NARROWING_FACTOR = 0.85;
-	static constexpr int STRIP_WIDTH = 26;
+	// Custom: the older parents share one single thin strip (was 26 px per parent). The name is
+	// written from the top down in it, so it stays readable.
+	static constexpr int STRIP_WIDTH = 20;
 
 	using Entry = FolderColumnsStripInternal::Entry;
 
@@ -478,6 +482,9 @@ private:
 		bool loaded = false;
 		int highlightIndex = -1;
 		RECT rect = {};
+		// Custom: for parents that are only shown in the single shared strip, the part of the strip
+		// that belongs to this parent (for drawing its name and for clicks).
+		RECT band = {};
 		bool isStrip = false;
 		int columnWidth = 0;
 	};
@@ -1018,18 +1025,59 @@ private:
 	{
 		int stripWidth = Scale(STRIP_WIDTH);
 		int levels = static_cast<int>(m_levels.size());
+		int stripCount = levels - m_fullCount;
 
 		// The columns are flush with the right edge (next to the open folder's list); the window is
 		// wider than the columns, and the empty part on the left is just background.
 		int x = std::max(0, static_cast<int>(client.right) - m_contentWidth);
 
+		// Custom: all older parents share one single thin strip (instead of one strip each).
+		RECT stripRect = {};
+
+		if (stripCount > 0)
+		{
+			stripRect = { x, 0, x + stripWidth, client.bottom };
+			x += stripWidth;
+		}
+
 		for (int i = 0; i < levels; i++)
 		{
-			bool isStrip = i < levels - m_fullCount;
-			int width = isStrip ? stripWidth : m_levels[i].columnWidth;
+			bool isStrip = i < stripCount;
 			m_levels[i].isStrip = isStrip;
-			m_levels[i].rect = { x, 0, x + width, client.bottom };
-			x += width;
+
+			if (isStrip)
+			{
+				m_levels[i].rect = stripRect;
+			}
+			else
+			{
+				m_levels[i].rect = { x, 0, x + m_levels[i].columnWidth, client.bottom };
+				m_levels[i].band = {};
+				x += m_levels[i].columnWidth;
+			}
+		}
+
+		// Inside the single strip every parent gets a band of its own (the oldest one on top, the
+		// nearest parent at the bottom, so the path reads from the top down to where we are now).
+		if (stripCount > 0)
+		{
+			int bandHeight = std::max(1, static_cast<int>(client.bottom) / stripCount);
+
+			for (int i = 0; i < stripCount; i++)
+			{
+				m_levels[i].band = { stripRect.left, i * bandHeight, stripRect.right,
+					(i + 1 == stripCount) ? static_cast<int>(client.bottom)
+										  : (i + 1) * bandHeight };
+			}
+
+			// There is no room to write anything in that strip.
+			if (stripWidth < Scale(12))
+			{
+				for (int i = 0; i < stripCount; i++)
+				{
+					m_levels[i].band = {};
+				}
+			}
 		}
 	}
 
@@ -1065,27 +1113,55 @@ private:
 
 		HGDIOBJ oldFont = SelectObject(dc, m_verticalFont);
 
-		for (const Level &level : m_levels)
+		for (size_t i = 0; i < m_levels.size(); i++)
 		{
-			if (level.isStrip && m_verticalFont)
+			const Level &level = m_levels[i];
+
+			if (level.isStrip && m_verticalFont && level.band.right > level.band.left)
 			{
-				// Text reads from the bottom to the top, starting near the top of the strip.
+				// Custom: every parent in the single strip gets its own band, with its name written
+				// from the top down.
 				SIZE size = {};
 				GetTextExtentPoint32W(dc, level.title.c_str(),
 					static_cast<int>(level.title.size()), &size);
 
-				int x = level.rect.left + (level.rect.right - level.rect.left - size.cy) / 2;
-				int y = std::min(static_cast<int>(level.rect.bottom) - 8,
-					static_cast<int>(level.rect.top) + 12 + static_cast<int>(size.cx));
+				int bandLeft = level.band.left;
+				int bandRight = level.band.right;
+				int bandTop = level.band.top;
 
+				int x = bandLeft + (bandRight - bandLeft - size.cy) / 2;
+				// Rotated 90 degrees, the text runs upwards from the point it is written at, so the
+				// point is put at the top of the band plus the length of the text.
+				int y = bandTop + Scale(6) + static_cast<int>(size.cx);
+
+				RECT clipRect = { bandLeft, bandTop, bandRight, level.band.bottom };
+				int savedDc = SaveDC(dc);
+				IntersectClipRect(dc, clipRect.left, clipRect.top, clipRect.right, clipRect.bottom);
 				TextOutW(dc, x, y, level.title.c_str(), static_cast<int>(level.title.size()));
+				RestoreDC(dc, savedDc);
 			}
 
-			// Separator on the right edge of every column.
+			if (level.isStrip)
+			{
+				continue;
+			}
+
+			// Separator on the right edge of every full column.
 			HPEN pen = CreatePen(PS_SOLID, 1, separator);
 			HGDIOBJ oldPen = SelectObject(dc, pen);
 			MoveToEx(dc, level.rect.right - 1, 0, nullptr);
 			LineTo(dc, level.rect.right - 1, client.bottom);
+			SelectObject(dc, oldPen);
+			DeleteObject(pen);
+		}
+
+		// Separator between the shared strip and the first full column.
+		if (static_cast<int>(m_levels.size()) > m_fullCount && !m_levels.empty())
+		{
+			HPEN pen = CreatePen(PS_SOLID, 1, separator);
+			HGDIOBJ oldPen = SelectObject(dc, pen);
+			MoveToEx(dc, m_levels[0].rect.right - 1, 0, nullptr);
+			LineTo(dc, m_levels[0].rect.right - 1, client.bottom);
 			SelectObject(dc, oldPen);
 			DeleteObject(pen);
 		}
@@ -1194,15 +1270,36 @@ private:
 	{
 		for (const Level &level : m_levels)
 		{
-			if (level.isStrip && x >= level.rect.left && x < level.rect.right && y >= 0)
+			if (!level.isStrip)
 			{
-				// The strip stands for the folder that is the container of that level.
-				std::wstring target = level.path.empty()
-					? std::wstring(FolderColumnsStripInternal::THIS_PC_PATH)
-					: level.path;
-				NavigateTo(target, true, disposition);
-				return;
+				continue;
 			}
+
+			// Custom: the parents share one strip now, so the vertical position decides which one was
+			// clicked (band), and the whole height of the strip works if the bands are empty.
+			bool hit;
+
+			if (level.band.right > level.band.left)
+			{
+				hit = x >= level.band.left && x < level.band.right && y >= level.band.top
+					&& y < level.band.bottom;
+			}
+			else
+			{
+				hit = x >= level.rect.left && x < level.rect.right && y >= 0;
+			}
+
+			if (!hit)
+			{
+				continue;
+			}
+
+			// The strip stands for the folder that is the container of that level.
+			std::wstring target = level.path.empty()
+				? std::wstring(FolderColumnsStripInternal::THIS_PC_PATH)
+				: level.path;
+			NavigateTo(target, true, disposition);
+			return;
 		}
 	}
 

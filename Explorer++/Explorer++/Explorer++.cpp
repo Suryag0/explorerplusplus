@@ -1,4 +1,4 @@
-// Copyright (C) Explorer++ Project
+﻿// Copyright (C) Explorer++ Project
 // SPDX-License-Identifier: GPL-3.0-only
 // See LICENSE in the top level directory
 
@@ -184,7 +184,7 @@ void Explorerplusplus::CreateAddressBar()
 {
 	m_addressBar = std::make_unique<AddressBar>(m_view.GetAddressBarView(), this, m_tabEvents,
 		m_shellBrowserEvents, m_navigationEvents, m_appServices->GetRuntime(),
-		m_appServices->GetIconFetcher());
+		m_appServices->GetIconFetcher(), m_config);
 }
 
 void Explorerplusplus::CreateBookmarksToolbar()

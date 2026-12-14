@@ -192,6 +192,7 @@ void LoadFromNode(IXMLDOMNode *settingsNode, Config &config)
 		config.overwriteExistingFilesConfirmation);
 	GetEnumSetting(settingsNode, L"ReplaceExplorerMode", config.replaceExplorerMode);
 	GetBoolSetting(settingsNode, L"ShowAddressBar", config.showAddressBar);
+	GetBoolSetting(settingsNode, L"ShowBreadcrumbs", config.showBreadcrumbs);
 	GetBoolSetting(settingsNode, L"ShowApplicationToolbar", config.showApplicationToolbar);
 	GetBoolSetting(settingsNode, L"ShowBookmarksToolbar", config.showBookmarksToolbar);
 	GetBoolSetting(settingsNode, L"ShowDrivesToolbar", config.showDrivesToolbar);
@@ -396,6 +397,8 @@ void SaveToNode(IXMLDOMDocument *xmlDocument, IXMLDOMElement *settingsNode, cons
 		XMLSettings::EncodeIntValue(static_cast<int>(config.replaceExplorerMode)));
 	XMLSettings::WriteStandardSetting(xmlDocument, settingsNode, SETTING_NODE_NAME,
 		L"ShowAddressBar", XMLSettings::EncodeBoolValue(config.showAddressBar.get()));
+	XMLSettings::WriteStandardSetting(xmlDocument, settingsNode, SETTING_NODE_NAME,
+		L"ShowBreadcrumbs", XMLSettings::EncodeBoolValue(config.showBreadcrumbs.get()));
 	XMLSettings::WriteStandardSetting(xmlDocument, settingsNode, SETTING_NODE_NAME,
 		L"ShowApplicationToolbar",
 		XMLSettings::EncodeBoolValue(config.showApplicationToolbar.get()));

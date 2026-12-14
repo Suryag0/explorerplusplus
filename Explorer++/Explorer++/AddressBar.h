@@ -22,6 +22,7 @@
 #include <vector>
 
 class BrowserWindow;
+class Config;
 class IconFetcher;
 class NavigationEvents;
 class NavigationRequest;
@@ -40,7 +41,7 @@ class AddressBar :
 public:
 	AddressBar(AddressBarView *view, BrowserWindow *browser, TabEvents *tabEvents,
 		ShellBrowserEvents *shellBrowserEvents, NavigationEvents *navigationEvents,
-		const Runtime *runtime, IconFetcher *iconFetcher);
+		const Runtime *runtime, IconFetcher *iconFetcher, Config *config = nullptr);
 	~AddressBar();
 
 	// RebarBand
@@ -98,6 +99,8 @@ private:
 	BrowserWindow *const m_browser;
 	const Runtime *const m_runtime;
 	IconFetcher *const m_iconFetcher;
+	// Custom: the breadcrumb setting (may be null, e.g. in tests).
+	Config *const m_config;
 	ScopedBrowserCommandTarget m_commandTarget;
 	std::vector<boost::signals2::scoped_connection> m_connections;
 	std::unique_ptr<ScopedStopSource> m_scopedStopSource;

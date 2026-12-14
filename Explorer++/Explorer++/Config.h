@@ -92,6 +92,8 @@ struct Config
 	// Toolbar display settings
 	ValueWrapper<bool> showFolders = true;
 	ValueWrapper<bool> showAddressBar = true;
+	// Custom: clickable path (breadcrumb) in the address bar instead of the plain text box.
+	ValueWrapper<bool> showBreadcrumbs = true;
 	ValueWrapper<bool> showMainToolbar = false;
 	// Custom: the File/Edit/... menu bar. Hidden by default (toggle in Appearance options).
 	ValueWrapper<bool> showMenuBar = false;

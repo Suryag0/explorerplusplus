@@ -480,8 +480,13 @@ void BrowserCommandController::ExecuteCommand(int command, OpenFolderDisposition
 
 	case IDA_ADDRESSBAR:
 	{
-		// Custom: the address bar shows a breadcrumb; this brings back the normal text box with all
-		// the text selected.
+		// Custom: if the address bar band is hidden, Ctrl+L / Alt+D brings it back (the same setting
+		// as the toolbar options menu). Then the normal text box comes back with the text selected.
+		if (!m_config->showAddressBar.get())
+		{
+			m_config->showAddressBar = true;
+		}
+
 		m_browser->GetView()->GetAddressBarView()->RequestEdit();
 	}
 	break;

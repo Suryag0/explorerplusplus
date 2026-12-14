@@ -1,4 +1,4 @@
-// Copyright (C) Explorer++ Project
+﻿// Copyright (C) Explorer++ Project
 // SPDX-License-Identifier: GPL-3.0-only
 // See LICENSE in the top level directory
 
@@ -6,6 +6,7 @@
 #include "AddressBar.h"
 #include "AddressBarAutoHide.h"
 #include "BrowserWindow.h"
+#include "Config.h"
 #include "IconFetcher.h"
 #include "NavigationHelper.h"
 #include "RuntimeHelper.h"
@@ -27,11 +28,12 @@
 
 AddressBar::AddressBar(AddressBarView *view, BrowserWindow *browser, TabEvents *tabEvents,
 	ShellBrowserEvents *shellBrowserEvents, NavigationEvents *navigationEvents,
-	const Runtime *runtime, IconFetcher *iconFetcher) :
+	const Runtime *runtime, IconFetcher *iconFetcher, Config *config) :
 	m_view(view),
 	m_browser(browser),
 	m_runtime(runtime),
 	m_iconFetcher(iconFetcher),
+	m_config(config),
 	m_commandTarget(browser->GetCommandTargetManager(), this),
 	m_weakPtrFactory(this)
 {
@@ -96,6 +98,15 @@ void AddressBar::Initialize(TabEvents *tabEvents, ShellBrowserEvents *shellBrows
 
 		m_breadcrumb->SetShown(true);
 	};
+
+	// Custom: the "Show breadcrumbs in the address bar" option (Appearance page).
+	if (m_config)
+	{
+		m_breadcrumb->SetEnabled(m_config->showBreadcrumbs.get());
+
+		m_connections.push_back(m_config->showBreadcrumbs.addObserver(
+			[this](bool enabled) { m_breadcrumb->SetEnabled(enabled); }));
+	}
 }
 
 // Custom: opens the folder in the current tab (the file is selected if given and it exists).

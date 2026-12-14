@@ -12,6 +12,8 @@ BrowserPane::BrowserPane(BrowserPaneView *view, BrowserWindow *browser,
 	m_tabBar(view->GetTabBarView(), browser, shellBrowserFactory, appServices),
 	m_tabBarBacking(view->GetTabBarBackingView(), browser, &m_tabBar, appServices)
 {
+	// Custom: the mouse wheel over the empty part of the tab bar scrolls the tabs.
+	view->GetTabBarBackingView()->SetTabBarWindow(m_tabBar.GetView()->GetHWND());
 }
 
 TabBar *BrowserPane::GetTabBar()

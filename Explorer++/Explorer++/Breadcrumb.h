@@ -127,6 +127,14 @@ public:
 		Reposition();
 	}
 
+	// Custom: when the "Show breadcrumbs in the address bar" option is turned off, the normal text
+	// box is used all the time (the breadcrumb window is hidden and never comes back on its own).
+	void SetEnabled(bool enabled)
+	{
+		m_enabled = enabled;
+		SetShown(enabled);
+	}
+
 private:
 	struct Crumb
 	{
@@ -290,7 +298,7 @@ private:
 			return;
 		}
 
-		bool visible = m_shown && IsWindowVisible(m_comboEx);
+		bool visible = m_enabled && m_shown && IsWindowVisible(m_comboEx);
 
 		if (!visible)
 		{
@@ -652,4 +660,5 @@ private:
 	int m_hot = -1;
 	bool m_tracking = false;
 	bool m_shown = true;
+	bool m_enabled = true;
 };

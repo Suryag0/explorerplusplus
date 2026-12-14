@@ -454,9 +454,9 @@ void Explorerplusplus::UpdateLayout()
 
 		if (columnCount > 0 && columnsWidth > 0)
 		{
-			pinnedListWidth = std::min(areaWidth,
-				columnsWidth + GetSystemMetrics(SM_CXVSCROLL)
-					+ dpiCompatibility.ScaleValue(m_hwnd, 8));
+			// Custom: no extra gap between the last column (Size) and the preview pane - only the
+			// width of the vertical scroll bar, which is drawn over the list.
+			pinnedListWidth = std::min(areaWidth, columnsWidth + GetSystemMetrics(SM_CXVSCROLL));
 		}
 
 		stripWidth = columnsStrip->GetDesiredWidth(areaWidth - pinnedListWidth,
