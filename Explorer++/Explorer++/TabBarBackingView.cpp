@@ -178,6 +178,14 @@ LRESULT TabBarBackingView::NewTabProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM
 		SetNewTabButtonHot(false);
 		return 0;
 
+	case WM_MOUSEWHEEL:
+		// Custom: the wheel over the "+" button scrolls the tabs as well.
+		if (m_tabBarWindow)
+		{
+			SendMessageW(m_tabBarWindow, WM_MOUSEWHEEL, wParam, lParam);
+		}
+		return 0;
+
 	case WM_ERASEBKGND:
 	{
 		HDC hdc = reinterpret_cast<HDC>(wParam);
