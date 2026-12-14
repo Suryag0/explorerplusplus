@@ -22,7 +22,7 @@
 #include <vector>
 
 class BrowserWindow;
-class Config;
+struct Config;
 class IconFetcher;
 class NavigationEvents;
 class NavigationRequest;
