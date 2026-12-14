@@ -1071,7 +1071,7 @@
 #define IDC_SC_SET                       2022
 #define IDC_SC_REMOVE                    2023
 #define IDC_SC_STATUS                    2024
-#define IDC_OPTIONS_BREADCRUMBS         2026
+#define IDC_OPTIONS_BREADCRUMBS         2034
 
 // Next default values for new objects
 // 
